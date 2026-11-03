@@ -38,6 +38,13 @@ describe('build feature profiles', () => {
     expect(resolveFeatureProfile('web')).toEqual({...featureDefaults, biologicalAge: false});
   });
 
+  it('keeps the standalone calculator enabled without test analysis or data tools', () => {
+    expect(resolveFeatureProfile('bioage')).toEqual({
+      ...featureDefaults, biologicalAge: true, feedbackModes: false,
+      advancedAnalysis: false, dataTools: false,
+    });
+  });
+
   it.each(['missing', 'constructor', '__proto__'])('rejects unknown profile %s', (profile) => {
     expect(() => resolveFeatureProfile(profile)).toThrow('Unknown feature mode');
   });

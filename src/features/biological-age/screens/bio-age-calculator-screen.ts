@@ -6,7 +6,7 @@ import Router from "../../../routing/router.ts";
 
 export function setupBioAgeCalculatorScreen(appContainer: HTMLElement) {
   appContainer.innerHTML = `
-    <div class="container mx-auto p-4 max-w-4xl">
+    <div class="container mx-auto p-4 max-w-4xl" id="bioage-screen">
       <h2 class="text-2xl font-bold mb-6 text-center" data-localize="screenBiologicalAgeCalculatorTitle"></h2>
       
       <!-- Form -->
@@ -14,12 +14,12 @@ export function setupBioAgeCalculatorScreen(appContainer: HTMLElement) {
         <div class="card-body space-y-4">
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div class="form-control">
-              <label class="label"><span class="label-text" data-localize="ageLabel">Age (7-16)</span></label>
-              <input type="number" id="ba-age" class="input input-bordered validator w-full" required placeholder="12" min="7" max="16" />
+              <label for="ba-age" class="label"><span class="label-text" data-localize="ageLabel">Age (7-16)</span></label>
+              <input type="number" id="ba-age" step="any" class="input input-bordered validator w-full" required placeholder="12" min="7" max="16" />
             </div>
   
             <div class="form-control">
-              <label class="label"><span class="label-text" data-localize="selectGender">Gender</span></label>
+              <label for="ba-gender" class="label"><span class="label-text" data-localize="selectGender">Gender</span></label>
               <select id="ba-gender" class="select select-bordered validator w-full">
                 <option value="male" data-localize="male">Male</option>
                 <option value="female" data-localize="female">Female</option>
@@ -27,15 +27,15 @@ export function setupBioAgeCalculatorScreen(appContainer: HTMLElement) {
             </div>
   
             <div class="form-control">
-              <label class="label"><span class="label-text" data-localize="labelBiologicalAgeMeanSensorimotorReactionMilliseconds">Mean Reaction Time (ms)</span></label>
-              <input type="number" id="ba-time" class="input input-bordered validator w-full" required placeholder="250" min="150" max="500" />
+              <label for="ba-time" class="label"><span class="label-text" data-localize="labelBiologicalAgeMeanSensorimotorReactionMilliseconds">Mean Reaction Time (ms)</span></label>
+              <input type="number" id="ba-time" step="any" class="input input-bordered validator w-full" required placeholder="250" min="150" max="500" />
             </div>
           </div>
           
           <!-- Calculate Button -->
-          <button id="ba-calculate-btn" class="btn btn-primary w-full mt-2 sm:w-auto sm:px-10" data-localize="buttonBiologicalAgeCalculate">Calculate</button>
+          <button id="ba-calculate-btn" class="btn btn-primary w-full mt-2 sm:self-start sm:w-auto sm:px-10" data-localize="buttonBiologicalAgeCalculate">Calculate</button>
 
-          <div id="ba-result" class="alert shadow-md mt-2 hidden">
+          <div id="ba-result" class="alert shadow-md mt-2 invisible" role="status" aria-live="polite">
             <p id="ba-output-text"></p>
           </div>
         </div>
@@ -131,9 +131,9 @@ export function setupBioAgeCalculatorScreen(appContainer: HTMLElement) {
   `;
 
   setupHeader(appContainer);
-  setupFooter(appContainer, `
+  if (import.meta.env.MODE !== 'bioage') setupFooter(appContainer, `
     <footer id="footer" class="navbar bg-base-100 px-4 py-2 border-t border-base-300">
-      <div class="flex-1"><button id="ba-back-btn" class="btn btn-outline btn-success" data-localize="backToMainPage"></button></div>
+      <div class="flex-1"><button id="ba-back-btn" class="btn btn-outline" data-localize="backToMainPage"></button></div>
     </footer>
   `, [
     {buttonFn: () => document.getElementById('ba-back-btn')! as HTMLButtonElement, callback: () => Router.navigate('/')},
@@ -151,7 +151,7 @@ export function setupBioAgeCalculatorScreen(appContainer: HTMLElement) {
     const outputText = document.getElementById('ba-output-text')!;
 
     if (result) {
-      resultDiv.classList.remove('hidden', 'alert-error');
+      resultDiv.classList.remove('invisible', 'alert-error');
       resultDiv.classList.add('alert-success');
       outputText.innerHTML = `
         <span data-localize="descriptionBiologicalAge">Biological Age</span>: <strong>${result.biologicalAge.toFixed(2)}</strong><br>
@@ -159,7 +159,7 @@ export function setupBioAgeCalculatorScreen(appContainer: HTMLElement) {
         <span data-localize="labelBiologicalAgeInterpretationStatus"></span>: <span data-localize="${result.interpretation}"></span>
       `;
     } else {
-      resultDiv.classList.remove('hidden', 'alert-success');
+      resultDiv.classList.remove('invisible', 'alert-success');
       resultDiv.classList.add('alert-error');
       outputText.innerHTML = `<span data-localize="errorBiologicalAgeInvalidInput">Biological Age</span>`;
     }

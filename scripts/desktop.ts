@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
@@ -6,15 +7,18 @@ import {pathToFileURL} from 'node:url';
 export function desktopArgs(command: string, args: string[]): string[] {
   if (command !== 'build' && command !== 'dev') throw new Error('Expected build or dev');
   if (args.length !== 0 && (args.length !== 2 || args[0] !== '--mode')) {
-    throw new Error('Use --mode <web|desktop|full>. In PowerShell: npm.cmd run desktop:build -- --mode full');
+    throw new Error('Use --mode <web|desktop|full|bioage>. In PowerShell: npm.cmd run desktop:build -- --mode full');
   }
   const mode = args[1] ?? 'desktop';
-  if (!['web', 'desktop', 'full'].includes(mode)) throw new Error('Mode must be web, desktop, or full');
+  if (!['web', 'desktop', 'full', 'bioage'].includes(mode)) throw new Error('Mode must be web, desktop, full, or bioage');
 
   const hook = command === 'build'
     ? {beforeBuildCommand: `npm run build -- --base / --outDir dist-desktop --mode ${mode}`}
     : {beforeDevCommand: `npm run dev -- --base / --port 1420 --strictPort --mode ${mode}`};
-  return [command, '--config', JSON.stringify({build: hook})];
+  const profile = mode === 'bioage'
+    ? JSON.parse(readFileSync(new URL('../src-tauri/tauri.bioage.conf.json', import.meta.url), 'utf8').replace(/^\uFEFF/, ''))
+    : {};
+  return [command, '--config', JSON.stringify({...profile, build: hook})];
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

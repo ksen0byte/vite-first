@@ -8,7 +8,7 @@ export function updateLanguageUI(root: ParentNode = document): void {
   const currentLanguage = LanguageManager.getCurrentLanguage();
   if (root === document) {
     document.documentElement.lang = currentLanguage;
-    document.title = localize('appTitle');
+    document.title = localize(import.meta.env.MODE === 'bioage' ? 'screenBiologicalAgeCalculatorTitle' : 'appTitle');
   }
 
   const localizableElements = root.querySelectorAll<HTMLElement>("[data-localize]");

@@ -177,3 +177,7 @@
     margin-top: 0.25rem !important;
   }
 }
+
+/* Reserve result space so calculation does not displace the reference cards. */
+#bioage-screen #ba-result { min-height: 8rem; }
+#bioage-screen ~ #footer > div { max-width: 54rem; margin-inline: auto; }

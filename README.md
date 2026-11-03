@@ -272,3 +272,20 @@ the five build-time flags, and desktop build examples.
 > **Зауваження**: Конкретні пороги відсіювання «спам-реакцій» та використані статистичні методи (MAD, розрахунки Лоскутової) можна гнучко адаптувати для власних експериментів, залежно від методологічних вимог і розміру вибірки.
 
 Дякуємо за використання! Якщо виникнуть питання, пропозиції чи потрібно поглиблене налаштування, звертайтеся через Issues або створюйте Pull Requests.
+
+### BioAge standalone package
+Run `npm.cmd run dev -- --mode bioage` locally. Build the web package with `npm.cmd run build -- --mode bioage` or the desktop package with `npm.cmd run desktop:build -- --mode bioage`. This profile opens the BioAge calculator directly and registers no reaction test, saved result, or user profile routes. Enter age, sex, and mean reaction time locally; calculations are not saved.
+
+
+BioAge visual regression checks (before and after calculation): `npm.cmd exec playwright test -- --config playwright.bioage.config.ts`.
+The standalone build excludes the reaction test and saved-result modules. Desktop licensing still applies.
+
+The desktop BioAge profile uses `src-tauri/tauri.bioage.conf.json` to produce a separate **BioAge** application (`bioage.exe`, identifier `com.cnstest.bioage`). It has its own installer, Start Menu entry, uninstall entry, WebView settings, and local app data, so it can coexist with CNS Test. Its Windows MSI upgrade code is fixed independently of CNS Test; keep it stable for future BioAge releases. Existing CNS Test installations and activation data are not reused. Build with:
+
+```powershell
+npm.cmd run desktop:build -- --mode bioage
+```
+
+Installers are generated under `src-tauri/target/release/bundle/` (`nsis/` and `msi/`) with **BioAge** filenames.
+
+Entry points: `src/main.ts` is the CNS Test application. The `bioage` Vite profile selects `src/features/biological-age/standalone.ts` instead; it registers only the calculator routes. Both entry points use `src/licensing/startup.ts` for the shared access/activation flow.

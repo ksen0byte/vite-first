@@ -23,4 +23,16 @@ describe('desktop mode forwarding', () => {
   ])('rejects unsupported arguments %j before launching Tauri', (...args) => {
     expect(() => desktopArgs('build', args)).toThrow();
   });
+
+  it.each(['build', 'dev'])('gives BioAge a separate installed application identity for %s', (command) => {
+    const config = JSON.parse(desktopArgs(command, ['--mode', 'bioage'])[2]);
+    expect(config.productName).toBe('BioAge');
+    expect(config.mainBinaryName).toBe('bioage');
+    expect(config.identifier).toBe('com.cnstest.bioage');
+    expect(config.app.windows[0].title).toBe('BioAge');
+    expect(config.bundle.windows.wix.upgradeCode).toBe('6c899b2f-9827-46e2-bd6f-9ad1491c2787');
+    const hook = command === 'build' ? 'beforeBuildCommand' : 'beforeDevCommand';
+    expect(config.build[hook]).toContain('--mode bioage');
+    expect(JSON.parse(desktopArgs(command, [])[2]).identifier).toBeUndefined();
+  });
 });

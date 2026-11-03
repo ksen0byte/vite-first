@@ -16,7 +16,7 @@ function headerHTML() {
             <button type="button" class="flex items-center cursor-pointer group focus-visible:outline focus-visible:outline-3 focus-visible:outline-primary" id="logo">
                 <!--suppress HtmlUnknownTarget -->
                 <img src="logo.svg" alt="Logo" class="w-10 h-10 mr-4 rounded-full group-hover:scale-110 transition-transform duration-200"/>
-                <span class="font-bold text-xl" data-localize="appTitle"></span>
+                <span class="font-bold text-xl" data-localize="${import.meta.env.MODE === 'bioage' ? 'screenBiologicalAgeCalculatorTitle' : 'appTitle'}"></span>
             </button>
         </div>
         <div class="navbar-end flex items-center space-x-4">

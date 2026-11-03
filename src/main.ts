@@ -1,4 +1,5 @@
 import 'katex/dist/katex.min.css';
+import {startLicensedApp} from './licensing/startup.ts';
 import {updateLanguageUI} from "./localization/localization.ts";
 import {setupSettingsScreen} from "./screens/settings-screen.ts";
 import {TestScreen} from "./screens/test-screen.ts";
@@ -9,9 +10,7 @@ import {setupProfileScreen} from "./screens/user-profile-screen.ts";
 import {setupDashboardScreen} from "./features/dashboard/dashboard-screen.ts";
 import {setupBioAgeCalculatorScreen} from "./features/biological-age/screens/bio-age-calculator-screen.ts";
 import {setupSpamWarningScreen} from "./screens/spam-warning-screen.ts";
-import {setupActivationScreen} from "./screens/activation-screen.ts";
 import type {Grant} from "./licensing/domain.ts";
-import {detectPlatform, resolveStartup} from "./licensing/tauri-licensing.ts";
 import {features} from './config/features.ts';
 
 const appContainer = document.getElementById('app')! as HTMLElement;
@@ -72,20 +71,4 @@ function startApp(grant: Grant): void {
   updateLanguageUI();
 }
 
-async function boot(): Promise<void> {
-  const startup = await resolveStartup(detectPlatform());
-  switch (startup._tag) {
-    case 'Run':
-      startApp(startup.grant);
-      return;
-    case 'Activate': {
-      const cleanup = setupActivationScreen(appContainer, startup.lock, startup.licensing, (grant) => {
-        cleanup();
-        startApp(grant);
-      });
-      return;
-    }
-  }
-}
-
-void boot();
+void startLicensedApp(appContainer, startApp);
