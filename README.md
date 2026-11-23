@@ -109,110 +109,90 @@
 
 ## 4. Короткі інструкції з розгортання (опційно)
 
-> **Примітка**: Якщо вам не потрібно детально занурюватися в розгортання, можете пропустити цей розділ. Він наведений для повноти опису.
+### Профілі програми
 
-1. **Встановіть залежності**
-   ```bash
-   npm install
-   ```
-2. **Запустіть локальний сервер**
-   ```bash
-   npm run dev
-   ```
-   За замовчуванням застосунок відкриється за адресою [http://localhost:5173](http://localhost:5173).
-3. **Білд для продакшна**
-   ```bash
-   npm run build
-   npm run preview
-   ```
-4. **Згенерувати CSV-файл**
-   ```bash
-   npm run stats -- .\users_data_2026-01-30_17-30-data.json output.csv
-   ```
+Джерело істини: [feature-profiles.ts](src/config/feature-profiles.ts).
 
-### 4.1. Тестування
+| Режим | Призначення | Особливості |
+| --- | --- | --- |
+| `web` | Звичайний вебзастосунок | Сенсомоторні тести й адаптивні режими; без біологічного віку; перемикач мови |
+| `desktop` | Sensimotor для настільного використання | Український інтерфейс без перемикача мови; без адаптивних режимів і біологічного віку; потрібна активація |
+| `full` | Повний набір можливостей | Усі прапорці функцій увімкнені |
+| `bioage` | Окремий калькулятор біологічного віку | Окрема точка входу без маршрутів тестування та історії |
 
-Проєкт включає автоматизовані тести для забезпечення якості та стабільності коду.
+Звичайні команди Vite використовують профіль `web`; обгортка настільної збірки — `desktop`. Зміни прапорців потребують повторної збірки. Профіль функцій не замінює перевірку ліцензії настільного застосунку.
 
-#### Юніт-тести та інтеграційні тести (Vitest)
 
-```bash
-# Запустити всі тести
-npm test
+### Локальний запуск
 
-# Запустити тести у watch-режимі
-npm run test:watch
+Потрібні Node.js і npm, сумісні з установленим Vite 8. Для настільної розробки також потрібні Rust/Cargo та системні залежності Tauri 2 (у Windows — інструменти збірки C++ та WebView2).
 
-# Згенерувати звіт про покриття коду
-npm run test:coverage
+У PowerShell використовуйте `npm.cmd`, зокрема для передавання аргументів після `--`.
 
-# Перевірити типи TypeScript
-npm run check:types
-
-# Запустити лінтер
-npm run lint
-
-# Запустити всі перевірки (типи, лінтер, тести, білд)
-npm run check
+```powershell
+npm.cmd ci
+npm.cmd run dev
 ```
 
-#### E2E тести (Playwright)
+Відкрийте адресу, надруковану Vite. Типовий базовий шлях — `/vite-first/`.
 
-Проєкт використовує Playwright для наскрізного (E2E) тестування та візуальної регресії.
-
-**Конфігурація:**
-- Роздільна здатність: Full HD (1920x1080)
-- Браузер: Chromium Desktop
-- Автоматичний запуск dev-сервера
-
-```bash
-# Запустити всі E2E тести
-npm run test:e2e
-
-# Запустити лише тести з реальними таймерами
-npm run test:e2e:real-timer
-
-# Запустити тести у інтерактивному режимі UI
-npx playwright test --ui
-
-# Запустити конкретний тест-файл
-npx playwright test tests/e2e/visual-comprehensive.spec.ts
+```powershell
+npm.cmd run build
+npm.cmd run preview
+npm.cmd run desktop:dev
+npm.cmd run desktop:build
 ```
 
-#### Візуальні регресійні тести (Screenshots)
+Вебзбірка записується у `dist/`, настільний frontend — у `dist-desktop/`. Інсталятори створює Tauri у своїй директорії збірки. Для перевірки інтерфейсу Sensimotor у браузері без нативної оболонки:
 
-Візуальні тести автоматично створюють скріншоти UI та порівнюють їх з базовими зображеннями.
-
-```bash
-# Оновити базові скріншоти (після зміни UI)
-npx playwright test tests/e2e/visual-comprehensive.spec.ts --update-snapshots
-
-# Переглянути звіт про тести
-npx playwright show-report
-
-# Переглянути trace для дебагу (після помилки тесту)
-npx playwright show-trace test-results/.../trace.zip
+```powershell
+npm.cmd run dev -- --mode desktop --base / --port 1420 --strictPort
 ```
 
-**Покриття візуальних тестів:**
-- Екран вибору типу тесту (SVMR, CRT1-3, CRT2-3)
-- Візуальні підказки для користувача (preview стимулів)
-- Обидві мови інтерфейсу (EN/UK)
-- Перемикання між типами тестів
+Це перегляд frontend; перевірку нативної активації виконуйте через `desktop:dev`.
 
-Скріншоти зберігаються у: `tests/e2e/*-snapshots/`
+Інші профілі:
 
-### 4.2. Десктопна версія (Tauri) та офлайн-ліцензування
-
-Десктопна версія використовує той самий фронтенд і ту саму базу IndexedDB. Перед першим використанням її потрібно активувати ліцензією, підписаною постачальником. Активація повністю офлайн: застосунок показує запит на активацію, користувач копіює його й надсилає постачальнику, постачальник видає ліцензію для цієї інсталяції, а користувач вставляє її в застосунок. Вебверсія не ліцензується.
-
-```bash
-npm run desktop:dev      # запуск десктопного застосунку в режимі розробки
-npm run desktop:build    # збірка інсталяторів (src-tauri/target/release/bundle/)
-.\cns-license --help     # інструмент постачальника для видачі ліцензій (PowerShell, з кореня репозиторію)
+```powershell
+npm.cmd run build -- --mode full
+npm.cmd run desktop:build -- --mode full
+npm.cmd run dev -- --mode bioage
+npm.cmd run desktop:build -- --mode bioage
 ```
 
-Докладно: [Desktop edition and offline licensing](docs/DESKTOP_LICENSING.md).
+Для розміщення вебзбірки в іншому підкаталозі передайте Vite `--base /your-path/`. Сервер повинен повертати `index.html` для маршрутів застосунку.
+
+
+### Перевірки
+
+```powershell
+npm.cmd run check:types
+npm.cmd run lint
+npm.cmd test
+npm.cmd run build
+npm.cmd run test:e2e
+npm.cmd run test:rust
+```
+
+`npm.cmd run check` об’єднує типізацію, lint, модульні тести та вебзбірку. Для E2E потрібен браузер Playwright (`npx.cmd playwright install chromium`). Rust-тести перевіряють пакет ліцензування й потребують Cargo.
+
+
+### BioAge standalone package
+Run `npm.cmd run dev -- --mode bioage` locally. Build the web package with `npm.cmd run build -- --mode bioage` or the desktop package with `npm.cmd run desktop:build -- --mode bioage`. This profile opens the BioAge calculator directly and registers no reaction test, saved result, or user profile routes. Enter age, sex, and mean reaction time locally; calculations are not saved.
+
+
+BioAge visual regression checks (before and after calculation): `npm.cmd exec playwright test -- --config playwright.bioage.config.ts`.
+The standalone build excludes the reaction test and saved-result modules. Desktop licensing still applies.
+
+The desktop BioAge profile uses `src-tauri/tauri.bioage.conf.json` to produce a separate **BioAge** application (`bioage.exe`, identifier `com.cnstest.bioage`). It has its own installer, Start Menu entry, uninstall entry, WebView settings, and local app data, so it can coexist with CNS Test. Its Windows MSI upgrade code is fixed independently of CNS Test; keep it stable for future BioAge releases. Existing CNS Test installations and activation data are not reused. Build with:
+
+```powershell
+npm.cmd run desktop:build -- --mode bioage
+```
+
+Installers are generated under `src-tauri/target/release/bundle/` (`nsis/` and `msi/`) with **BioAge** filenames.
+
+Entry points: `src/main.ts` is the CNS Test application. The `bioage` Vite profile selects `src/features/biological-age/standalone.ts` instead; it registers only the calculator routes. Both entry points use `src/licensing/startup.ts` for the shared access/activation flow.
 
 ---
 
@@ -243,11 +223,6 @@ npm run desktop:build    # збірка інсталяторів (src-tauri/targ
 
 ---
 
-## Feature configuration
-
-See [App features and build profiles](docs/FEATURES.md) for the feature table,
-the five build-time flags, and desktop build examples.
-
 ## 6. Технічна архітектура
 
 Детальний опис внутрішньої логіки екрана тестування, включаючи машину станів, таймери та обробку вводу, можна знайти у окремих технічних документах:
@@ -272,20 +247,3 @@ the five build-time flags, and desktop build examples.
 > **Зауваження**: Конкретні пороги відсіювання «спам-реакцій» та використані статистичні методи (MAD, розрахунки Лоскутової) можна гнучко адаптувати для власних експериментів, залежно від методологічних вимог і розміру вибірки.
 
 Дякуємо за використання! Якщо виникнуть питання, пропозиції чи потрібно поглиблене налаштування, звертайтеся через Issues або створюйте Pull Requests.
-
-### BioAge standalone package
-Run `npm.cmd run dev -- --mode bioage` locally. Build the web package with `npm.cmd run build -- --mode bioage` or the desktop package with `npm.cmd run desktop:build -- --mode bioage`. This profile opens the BioAge calculator directly and registers no reaction test, saved result, or user profile routes. Enter age, sex, and mean reaction time locally; calculations are not saved.
-
-
-BioAge visual regression checks (before and after calculation): `npm.cmd exec playwright test -- --config playwright.bioage.config.ts`.
-The standalone build excludes the reaction test and saved-result modules. Desktop licensing still applies.
-
-The desktop BioAge profile uses `src-tauri/tauri.bioage.conf.json` to produce a separate **BioAge** application (`bioage.exe`, identifier `com.cnstest.bioage`). It has its own installer, Start Menu entry, uninstall entry, WebView settings, and local app data, so it can coexist with CNS Test. Its Windows MSI upgrade code is fixed independently of CNS Test; keep it stable for future BioAge releases. Existing CNS Test installations and activation data are not reused. Build with:
-
-```powershell
-npm.cmd run desktop:build -- --mode bioage
-```
-
-Installers are generated under `src-tauri/target/release/bundle/` (`nsis/` and `msi/`) with **BioAge** filenames.
-
-Entry points: `src/main.ts` is the CNS Test application. The `bioage` Vite profile selects `src/features/biological-age/standalone.ts` instead; it registers only the calculator routes. Both entry points use `src/licensing/startup.ts` for the shared access/activation flow.
