@@ -96,10 +96,27 @@ export type TrialOutcome =
   "MixUp" |             // Mixed up LEFT and RIGHT targets
   "FalseStart";         // Reacted during Pause
 
+/** Explicit availability states, following the measurement `kind` convention. */
+export type StimulusOnsetMeasurement =
+  | { readonly kind: "Recorded"; readonly timestampMs: number }
+  | { readonly kind: "NotPresented" }
+  | { readonly kind: "NotRecorded" };
+
+export type ResponseTimestampMeasurement =
+  | { readonly kind: "Recorded"; readonly timestampMs: number }
+  | { readonly kind: "NoResponse" }
+  | { readonly kind: "NotRecorded" };
+
 export interface TrialResult {
   readonly trialIndex: number;
   readonly stimulus: Stimulus;
   readonly reactionTime: number;
+  /** Milliseconds from session start on the monotonic clock; absent in legacy data.
+   * NotPresented when no stimulus has yet appeared (false start).
+   */
+  readonly stimulusOnsetMs?: StimulusOnsetMeasurement;
+  /** Milliseconds from session start at keydown; NoResponse for unanswered trials. */
+  readonly responseTimestampMs?: ResponseTimestampMeasurement;
   readonly outcome: TrialOutcome;
   readonly expectedAction: HandAction;
   readonly actualAction: HandAction;

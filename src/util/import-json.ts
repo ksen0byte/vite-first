@@ -1,7 +1,30 @@
-import {Gender, TestMode, TestSettings, TestType, Hand, TrialResult, FeedbackTuning} from '../config/domain.ts';
+import {Gender, TestMode, TestSettings, TestType, Hand, TrialResult, FeedbackTuning, StimulusOnsetMeasurement, ResponseTimestampMeasurement} from '../config/domain.ts';
 import {settings as appDefaults} from '../config/settings.ts';
 import {User} from '../db/db.ts';
 import {Result, failure, success} from './result.ts';
+
+function parseStimulusOnset(value: unknown): StimulusOnsetMeasurement {
+  if (isRecord(value)) {
+    if (value.kind === 'Recorded' && typeof value.timestampMs === 'number' && Number.isFinite(value.timestampMs)) {
+      return {kind: 'Recorded', timestampMs: value.timestampMs};
+    }
+    if (value.kind === 'NotPresented') return {kind: 'NotPresented'};
+  }
+  // Compatibility with earlier numeric exports and records without timing.
+  if (typeof value === 'number' && Number.isFinite(value)) return {kind: 'Recorded', timestampMs: value};
+  return value === null ? {kind: 'NotPresented'} : {kind: 'NotRecorded'};
+}
+
+function parseResponseTimestamp(value: unknown): ResponseTimestampMeasurement {
+  if (isRecord(value)) {
+    if (value.kind === 'Recorded' && typeof value.timestampMs === 'number' && Number.isFinite(value.timestampMs)) {
+      return {kind: 'Recorded', timestampMs: value.timestampMs};
+    }
+    if (value.kind === 'NoResponse') return {kind: 'NoResponse'};
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) return {kind: 'Recorded', timestampMs: value};
+  return value === null ? {kind: 'NoResponse'} : {kind: 'NotRecorded'};
+}
 
 export type ImportError =
   | { readonly _tag: 'InvalidType'; readonly path: string; readonly expected: string }
@@ -130,6 +153,8 @@ export function parseImportedJson(raw: unknown): Result<NormalizedImport, Import
           expectedAction,
           actualAction,
           ...(typeof trial.exposureMs === 'number' && Number.isFinite(trial.exposureMs) ? {exposureMs: trial.exposureMs} : {}),
+          stimulusOnsetMs: parseStimulusOnset(trial.stimulusOnsetMs),
+          responseTimestampMs: parseResponseTimestamp(trial.responseTimestampMs),
           motorComponent,
         });
         }

@@ -335,7 +335,14 @@ export class TestScreen {
     this.currentTrialExposureMs = isFeedback(ts)
       ? this.feedbackExposure
       : undefined;
-    this.transitionTo(toShowingStimulus(index, this.scheduler.now(), stimulus));
+    const onsetTime = this.scheduler.now();
+    this.transitionTo(toShowingStimulus(index, onsetTime, stimulus));
+    // False starts already have a record, but their eventual onset is still observed.
+    const existingTrial = this.reactionTimes.get(index);
+    if (existingTrial) this.reactionTimes.set(index, {
+      ...existingTrial,
+      stimulusOnsetMs: {kind: "Recorded", timestampMs: onsetTime - this.testStartedAtMs},
+    });
     this.stimulusExpired = false;
 
     const exposure = isFeedback(ts)
@@ -520,6 +527,14 @@ export class TestScreen {
       trialIndex: this.state.stimulusIndex,
       stimulus: stimulus,
       reactionTime: reactionTime,
+      stimulusOnsetMs: this.state._tag === 'ShowingStimulus'
+        ? {kind: "Recorded", timestampMs: this.state.startTime - this.testStartedAtMs}
+        : {kind: "NotPresented"},
+      responseTimestampMs: actualAction === "NONE" ? {kind: "NoResponse"}
+        : {kind: "Recorded", timestampMs:
+          this.state._tag === 'ShowingStimulus' && reactionTime >= 0
+            ? this.state.startTime + reactionTime - this.testStartedAtMs
+            : this.scheduler.now() - this.testStartedAtMs},
       outcome: outcome,
       expectedAction: expectedAction,
       actualAction: actualAction,
