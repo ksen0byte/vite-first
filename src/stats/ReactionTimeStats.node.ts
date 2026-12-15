@@ -1,7 +1,7 @@
 // ReactionTimeStats.node.ts - Node.js compatible version without browser dependencies
 
 import {cumulativeStdNormalProbability, mean, median, medianAbsoluteDeviation, quantile, standardDeviation} from "simple-statistics";
-import {TrialOutcome, TrialResult} from "../config/domain.ts";
+import {TrialResult} from "../config/domain.ts";
 import {MOTOR_COMPONENT_BOUNDS} from "../config/settings.ts";
 
 export interface FrequencyBin {
@@ -10,11 +10,8 @@ export interface FrequencyBin {
   frequency: number;
 }
 
-export type ErrorOutcome = Extract<TrialOutcome, "Miss" | "FalseAlarm" | "FalseStart" | "MixUp">;
-export type OutcomeBreakdown = ErrorOutcome | "CorrectRejection";
-
-export const ERROR_OUTCOMES: readonly ErrorOutcome[] = ["Miss", "FalseAlarm", "FalseStart", "MixUp"];
-export const OUTCOME_BREAKDOWN: readonly OutcomeBreakdown[] = [...ERROR_OUTCOMES, "CorrectRejection"];
+import {isError, ERRORS_AND_CORRECT_REJECTIONS, type ErrorOrCorrectRejection} from "../domain/outcomes.ts";
+export * from "../domain/outcomes.ts";
 
 export type MotorComponentStats =
   | { readonly kind: "NotRecorded" }
@@ -132,7 +129,7 @@ export class ReactionTimeStats {
    */
   constructor(
     trialResults: TrialResult[],
-    upperBound: number = 500,
+    upperBound: number | ((trial: TrialResult) => number) = 500,
     lowerBound: number = 100,
     debugLabel?: string,
   ) {
@@ -141,8 +138,9 @@ export class ReactionTimeStats {
     // Step 1: Remove hard outliers based on fixed range
     let cleanedData = trialResults
       .filter(trialResult => trialResult.outcome === "Success")
-      .map(trialResult => trialResult.reactionTime)
-      .filter(value => value >= lowerBound && value <= upperBound);
+      .filter(t => t.reactionTime >= lowerBound && t.reactionTime <=
+        (typeof upperBound === "number" ? upperBound : upperBound(t)))
+      .map(t => t.reactionTime);
 
     // Step 2: Apply statistical outlier removal
     cleanedData = this.removeOutliersUsingMAD(cleanedData);
@@ -192,7 +190,7 @@ export class ReactionTimeStats {
     this.sensoryComponent = calculateSensoryComponentStats(this.meanVal, this.motorComponent, this.count);
     this.sensoryComponentVal = this.sensoryComponent.kind === "Available" ? this.sensoryComponent.valueMs : null;
 
-    this.outcomeCountsByOutcome = OUTCOME_BREAKDOWN.reduce<Record<OutcomeBreakdown, number>>((acc, outcome) => {
+    this.outcomeCountsByOutcome = ERRORS_AND_CORRECT_REJECTIONS.reduce<Record<ErrorOrCorrectRejection, number>>((acc, outcome) => {
       acc[outcome] = trialResults.filter(t => t.outcome === outcome).length;
       return acc;
     }, {
@@ -203,12 +201,12 @@ export class ReactionTimeStats {
       CorrectRejection: 0,
     });
 
-    const errors = trialResults.filter(t => ERROR_OUTCOMES.includes(t.outcome as ErrorOutcome));
+    const errors = trialResults.filter(t => isError(t.outcome));
     this.errorCount = errors.length;
     this.errorPercentage = trialResults.length > 0 ? (this.errorCount / trialResults.length) * 100 : 0;
   }
 
-  public readonly outcomeCountsByOutcome: Record<OutcomeBreakdown, number>;
+  public readonly outcomeCountsByOutcome: Record<ErrorOrCorrectRejection, number>;
 
 
   /**

@@ -1,3 +1,5 @@
+import {reactionTimeUpperBoundMs} from "../stats/response-window.ts";
+import {mobilitySpeed, rhythmBlocks} from "../domain/forced-rhythm.ts";
 (globalThis as { localStorage?: unknown }).localStorage = {
   getItem: () => null,
   setItem: () => {},
@@ -9,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {parseImportedJson} from "./import-json";
-import { TrialResult, OptimalSettings, isFeedback, isFeedbackMobility } from "../config/domain";
+import { TrialResult, isFeedback } from "../config/domain";
 
 import { ReactionTimeStats } from "../stats/ReactionTimeStats.node";
 
@@ -33,6 +35,8 @@ type CsvRow = {
 
   // counts
   rtCount: number;
+  rhythmMobility?: number;
+  rhythmStrength?: number;
 
   // stats
   mean: number;
@@ -111,10 +115,10 @@ export class ReactionStatsCli {
         const trialResults: readonly TrialResult[] = t.trials;
 
         // Use existing calculator
-        const stats = new ReactionTimeStats([...trialResults], 700, 100, undefined);
+        const stats = new ReactionTimeStats([...trialResults], reactionTimeUpperBoundMs(t.testSettings), 100, undefined);
 
         const ts = t.testSettings;
-        const exposureDelay = !isFeedback(ts) && Array.isArray(ts.exposureDelay)
+        const exposureDelay = ts.protocolMode === "optimal" && Array.isArray(ts.exposureDelay)
           ? ts.exposureDelay
           : [Number.NaN, Number.NaN];
 
@@ -140,16 +144,14 @@ export class ReactionStatsCli {
           date: t.date,
           testMode: t.testSettings.testMode,
           testType: t.testSettings.testType,
-          exposureTime: !isFeedback(ts) ? (ts as OptimalSettings).exposureTime : undefined,
+          exposureTime: !isFeedback(ts) ? ts.exposureTime : undefined,
           exposureDelayMin,
           exposureDelayMax,
           stimulusSize: t.testSettings.stimulusSize,
-          stimulusCount: !isFeedback(ts)
-            ? (ts as OptimalSettings).stimulusCount
-            : isFeedbackMobility(ts)
-              ? ts.stimulusCount
-              : undefined,
-
+          stimulusCount: ts.protocolMode === "forced-rhythm" ? trialResults.length
+            : "stimulusCount" in ts ? ts.stimulusCount : undefined,
+          rhythmMobility: ts.protocolMode === "forced-rhythm" ? mobilitySpeed(rhythmBlocks(trialResults)) : undefined,
+          rhythmStrength: ts.protocolMode === "forced-rhythm" ? stats.errorPercentage : undefined,
           rtCount: stats.count,
 
           mean: stats.meanVal,
@@ -184,6 +186,8 @@ export class ReactionStatsCli {
       "stimulusSize",
       "stimulusCount",
       "rtCount",
+      "rhythmMobility",
+      "rhythmStrength",
       "mean",
       "stdev",
       "cv",

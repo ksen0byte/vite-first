@@ -1,7 +1,8 @@
+import {reactionTimeUpperBoundMs} from "./response-window.ts";
 // src/stats/central-processing.ts
 import { TestRecord } from "../db/db.ts";
 import { ReactionTimeStats } from "./ReactionTimeStats.ts";
-import { feedbackTuning, isFeedback, OptimalSettings, TestMode } from "../config/domain.ts";
+import { TestMode } from "../config/domain.ts";
 
 export type CrtTestType = "crt2-3";
 
@@ -48,12 +49,7 @@ export type CentralProcessingSummary = Record<TestMode, CentralProcessingModeSum
  * Creates ReactionTimeStats for a TestRecord using the proper cleaning upper bounds.
  */
 export function getTestStats(test: TestRecord): ReactionTimeStats {
-  const isFeedbackSession = isFeedback(test.testSettings);
-  // Feedback accepts answers during the post-stimulus pause, so using only the
-  // exposure duration would incorrectly discard legitimate late reactions.
-  const rtUpperBound = isFeedbackSession
-    ? feedbackTuning(test.testSettings).maxExposure + feedbackTuning(test.testSettings).pause
-    : (test.testSettings as OptimalSettings).exposureTime;
+  const rtUpperBound = reactionTimeUpperBoundMs(test.testSettings);
   return new ReactionTimeStats(test.trials, rtUpperBound, 100, test.testSettings.testType);
 }
 

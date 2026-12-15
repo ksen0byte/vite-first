@@ -1,7 +1,14 @@
+import {isCompleteAssessment} from "../domain/forced-rhythm.ts";
+import {settings as appDefaults, isBlockDuration, isSpeedIncrement, parameters, type ParameterDefinition} from "../config/settings.ts";
 import {Gender, TestMode, TestSettings, TestType, Hand, TrialResult, FeedbackTuning, StimulusOnsetMeasurement, ResponseTimestampMeasurement} from '../config/domain.ts';
-import {settings as appDefaults} from '../config/settings.ts';
 import {User} from '../db/db.ts';
 import {Result, failure, success} from './result.ts';
+
+// Older forced rhythm exports allowed integer speeds and increments between UI steps.
+function validParameter(value: unknown, definition: ParameterDefinition, step = definition.step): value is number {
+  return typeof value === "number" && value >= definition.min && value <= definition.max &&
+    (value - definition.min) % step === 0;
+}
 
 function parseStimulusOnset(value: unknown): StimulusOnsetMeasurement {
   if (isRecord(value)) {
@@ -121,12 +128,12 @@ export function parseImportedJson(raw: unknown): Result<NormalizedImport, Import
         };
       }
       let exposureDelay: [number, number] | undefined;
-      if (!isFeedbackArm) {
+      if (!isFeedbackArm && parsedMode !== "forced-rhythm") {
         if (!Array.isArray(parsed.exposureDelay) || parsed.exposureDelay.length !== 2 || !parsed.exposureDelay.every((value) => typeof value === 'number' && Number.isFinite(value)) || parsed.exposureDelay[0] > parsed.exposureDelay[1]) return invalidValue(`${testPath}.testSettings.exposureDelay`, 'ordered finite pair');
         exposureDelay = [parsed.exposureDelay[0] as number, parsed.exposureDelay[1] as number];
         if (typeof parsed.exposureTime !== 'number' || !Number.isFinite(parsed.exposureTime)) return invalidValue(`${testPath}.testSettings.exposureTime`, 'finite number');
         if (typeof parsed.stimulusCount !== 'number' || !Number.isFinite(parsed.stimulusCount) || !Number.isInteger(parsed.stimulusCount)) return invalidValue(`${testPath}.testSettings.stimulusCount`, 'finite integer');
-      } else if (parsedMode !== 'feedback-strength' && submode !== 'strength' && !(fb !== undefined && typeof fb.duration === 'number')) {
+      } else if (isFeedbackArm && parsedMode !== 'feedback-strength' && submode !== 'strength' && !(fb !== undefined && typeof fb.duration === 'number')) {
         if (typeof parsed.stimulusCount !== 'number' || !Number.isFinite(parsed.stimulusCount) || !Number.isInteger(parsed.stimulusCount)) return invalidValue(`${testPath}.testSettings.stimulusCount`, 'finite integer');
       }
       if (typeof test.date !== 'string' || Number.isNaN(Date.parse(test.date))) return invalidValue(`${testPath}.date`, 'ISO date');
@@ -146,6 +153,7 @@ export function parseImportedJson(raw: unknown): Result<NormalizedImport, Import
           ? trial.motorComponent
           : null;
         trials.push({
+          ...(parsedMode === "forced-rhythm" && typeof trial.rhythmSpeed === "number" ? {rhythmSpeed: trial.rhythmSpeed} : {}),
           trialIndex: trial.trialIndex,
           stimulus: trial.stimulus,
           reactionTime: trial.reactionTime,
@@ -187,7 +195,16 @@ export function parseImportedJson(raw: unknown): Result<NormalizedImport, Import
       // `protocolMode` of 'optimal'|'feedback' plus an unconditional `feedback`
       // block and `feedbackSubmode`; newer exports already use the union literals.
       let testSettings: TestSettings;
-      if (!isFeedbackArm) {
+      if (parsedMode === "forced-rhythm") {
+        const {initialSpeed, acceleration, exposureTime, blockDuration, stimulusSize} = parsed;
+        if (parsed.testType !== "crt2-3" || parsed.training !== false ||
+          !validParameter(initialSpeed, parameters.initialSpeed) || !isSpeedIncrement(acceleration) ||
+          !validParameter(stimulusSize, parameters.stimulusSize) || !validParameter(exposureTime, parameters.exposureTime) ||
+          !isBlockDuration(blockDuration)) return invalidValue(testPath, "forced rhythm settings");
+        testSettings = {protocolMode: parsedMode, testMode, hand, stimulusSize, testType: "crt2-3", training: false,
+          initialSpeed, acceleration, exposureTime, blockDuration, usePregenerated: {stimuli: usePregenerated.stimuli}};
+        if (!isCompleteAssessment(testSettings, trials)) return invalidValue(testPath, "complete forced rhythm session");
+      } else if (!isFeedbackArm) {
         testSettings = {
           protocolMode: 'optimal',
           testMode,

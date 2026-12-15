@@ -19,10 +19,11 @@ async function fillPersonalData(page: Page) {
 }
 
 test('settings matrix: every protocol, regime, submode and stimulus combination is usable', async ({page}, testInfo) => {
+  test.setTimeout(90_000);
   await openSettings(page);
   await fillPersonalData(page);
 
-  const protocols = ['optimal', 'feedback'];
+  const protocols = ['optimal', 'feedback', 'forced-rhythm'];
   const testTypes = ['svmr', 'crt1-3', 'crt2-3'];
   const stimuli = ['shapes', 'words', 'colors', 'combined'];
   let screenshotIndex = 0;
@@ -32,7 +33,7 @@ test('settings matrix: every protocol, regime, submode and stimulus combination 
     const regimes = protocol === 'feedback' ? ['mobility', 'strength'] : ['standard'];
     for (const regime of regimes) {
       if (protocol === 'feedback') await page.locator('#mode-select').selectOption(regime);
-      for (const testType of protocol === 'feedback' ? ['crt2-3'] : testTypes) {
+      for (const testType of protocol === 'optimal' ? testTypes : ['crt2-3']) {
         if (protocol === 'optimal') await page.locator('#test-type-select').selectOption(testType);
         for (const stimulus of stimuli) {
           await page.locator('#stimulus-select').selectOption(stimulus);

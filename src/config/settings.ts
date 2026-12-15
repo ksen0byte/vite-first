@@ -25,7 +25,20 @@ export interface ParameterDefinition {
   readonly defaultValue: number;
 }
 
+export function isBlockDuration(seconds: unknown): seconds is 30 | 60 {
+  return seconds === 30 || seconds === 60;
+}
+
+export function isSpeedIncrement(value: unknown): value is 5 | 10 {
+  return value === 5 || value === 10;
+}
+
+export const RHYTHM_FAILURE_PERCENT = 5.5;
+
 export const parameters = {
+  blockDuration: {id: "rhythm-duration", labelKey: "blockDuration", unitKey: "s", min: 30, max: 60, step: 30, defaultValue: 30},
+  initialSpeed: {id: "rhythm-speed", labelKey: "rhythmSpeed", unitKey: "rhythmSpeedUnit", min: 20, max: 150, step: 5, defaultValue: 30},
+  acceleration: {id: "rhythm-acceleration", labelKey: "acceleration", unitKey: "rhythmSpeedUnit", min: 5, max: 10, step: 5, defaultValue: 10},
   stimulusSize: {id: "compact-stimulus-size", labelKey: "stimulusSizeLabel", unitKey: "mm", min: 10, max: 70, step: 10, defaultValue: 50},
   exposureTime: {id: "compact-exposure-time", labelKey: "exposureTimeLabel", unitKey: "ms", min: 500, max: 1500, step: 50, defaultValue: 700},
   exposureDelayMin: {id: "compact-delay-min", labelKey: "exposureDelayMinLabel", unitKey: "ms", min: 250, max: 2500, step: 50, defaultValue: 500},

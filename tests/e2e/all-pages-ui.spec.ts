@@ -1,5 +1,8 @@
 import {expect, test, type Page} from '@playwright/test';
 
+// Keep native scrollbars visible in desktop screenshots, including the block table.
+const scrollTest = test.extend({launchOptions: {ignoreDefaultArgs: ['--hide-scrollbars']}});
+
 const snapshotOptions = {fullPage: true, animations: 'disabled' as const};
 const reactionSamples = [242, 251, 259, 266, 274, 281, 287, 294, 302, 309, 317, 328];
 
@@ -429,3 +432,164 @@ test('disabled biological age calculator is unavailable', async ({page}) => {
   await expect(page.locator('#service-bio-age')).toHaveCount(0);
   await expect(page.locator('#ba-calculate-btn')).toHaveCount(0);
 });
+
+for (const language of ['en', 'uk']) {
+  test(`forced rhythm progression, results and saved history in ${language}`, async ({page}) => {
+    const suffix = language === 'uk' ? '-uk' : '';
+    if (language === 'uk') await page.locator('#language-toggle').uncheck();
+    test.setTimeout(60_000);
+    await page.clock.install({time: new Date('2026-01-20T09:59:00Z')});
+    await page.clock.pauseAt(new Date('2026-01-20T10:00:00Z'));
+    await page.locator('#service-reaction').click();
+    await fillPersonalData(page);
+    await page.locator('#protocol-select').selectOption('forced-rhythm');
+    await page.locator('#rhythm-speed-meta .tooltip').hover();
+    await expect(page.locator('#rhythm-speed-help')).toHaveCSS('opacity', '1');
+    await expect(page).toHaveScreenshot(`forced-rhythm-speed-help${suffix}.png`, snapshotOptions);
+    await page.locator('#compact-use-pregenerated-stimuli').check();
+    await page.locator('#start-test-btn').click();
+    await expect(page.locator('#test-screen')).toBeVisible();
+
+    // Answer the fixed shape sequence, then leave block two unanswered.
+    await page.clock.runFor(4000);
+    for (const [index, key] of ['', 'ArrowLeft', 'ArrowLeft', 'ArrowRight', 'ArrowRight', '',
+      'ArrowLeft', '', '', 'ArrowLeft', 'ArrowRight'].entries()) {
+      const delay = 250 + index * 7;
+      await page.clock.runFor(delay);
+      if (key) await page.keyboard.down(key);
+      await page.clock.runFor(80);
+      if (key) await page.keyboard.up(key);
+      await page.clock.runFor(2700 - delay - 80);
+    }
+    await expect(page.locator('#rhythm-continue')).toBeVisible();
+    await expect(page.locator('#test-stimulus-container tfoot')).toHaveCount(0);
+    await expect(page.locator('#test-stimulus-container tbody td')).toHaveText(['1', '30', '11', '29.70', '0', '0.00%']);
+    await expect(page.locator('[data-localize="rhythmPassed"]')).toHaveText(language === 'uk' ? 'Серію пройдено' : 'Block passed');
+    await expect(page).toHaveScreenshot(`forced-rhythm-break${suffix}.png`, snapshotOptions);
+    await page.locator('#rhythm-continue').click();
+    await expect(page.locator('#test-stimulus-container')).toHaveText('3');
+    await page.clock.runFor(34_000);
+    await page.locator('#end-finish-btn').click();
+    await page.clock.runFor(1500);
+    await expect(page.locator('#important-stats-group')).toContainText('41.67%');
+    await expect(page.locator('#results-screen tfoot td')).toHaveText(['—', '24', '58.30', '10', '41.67%']);
+    await expect(page.locator('#important-stats-group [data-localize="feedbackMobility"]')).toHaveText(
+      language === 'uk' ? 'Функціональна рухливість' : 'Functional mobility');
+    await expect(page).toHaveScreenshot(`results-forced-rhythm${suffix}.png`, snapshotOptions);
+    await page.locator('#save-results-btn').click();
+    await expect(page.locator('#user-profile-screen')).toBeVisible();
+    await page.clock.runFor(1500);
+    await expect(page).toHaveScreenshot(`user-profile-forced-rhythm${suffix}.png`, snapshotOptions);
+  });
+
+  scrollTest(`forced rhythm eight-block results and profile in ${language}`, async ({page}) => {
+    if (language === 'uk') await page.locator('#language-toggle').uncheck();
+    await page.clock.install({time: new Date('2026-01-20T09:59:00Z')});
+    await page.clock.pauseAt(new Date('2026-01-20T10:00:00Z'));
+    await page.locator('#service-reaction').click();
+    await fillPersonalData(page);
+    await page.locator('#protocol-select').selectOption('forced-rhythm');
+    await page.locator('#start-test-btn').click();
+    await expect(page.locator('#test-screen')).toBeVisible();
+
+    // Fixed trial history for the default settings. Two misses end the eighth block.
+    await page.evaluate(samples => {
+      const reactionTimes = new Map();
+      let onset = 0;
+      [11, 13, 15, 17, 19, 20, 21, 23].forEach((count, block) => {
+        const rhythmSpeed = 30 + block * 10;
+        for (let i = 0; i < count; i++) {
+          const trialIndex = reactionTimes.size;
+          const expectedAction = ['LEFT', 'RIGHT', 'NONE'][i % 3];
+          const miss = block === 7 && i < 2;
+          const answered = !miss && expectedAction !== 'NONE';
+          const reactionTime = answered ? samples[trialIndex % samples.length] : -1;
+          reactionTimes.set(trialIndex, {
+            trialIndex, rhythmSpeed, exposureMs: 700, expectedAction, reactionTime,
+            stimulus: ['circle', 'square', 'triangle'][i % 3],
+            actualAction: answered ? expectedAction : 'NONE',
+            outcome: miss ? 'Miss' : answered ? 'Success' : 'CorrectRejection',
+            motorComponent: answered ? 80 : null,
+            stimulusOnsetMs: {kind: 'Recorded', timestampMs: onset},
+            responseTimestampMs: answered ? {kind: 'Recorded', timestampMs: onset + reactionTime} : {kind: 'NoResponse'},
+          });
+          onset += 700 + 60_000 / rhythmSpeed;
+        }
+      });
+      history.pushState({reactionTimes}, '', new URL('./results', location.href).pathname);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }, reactionSamples);
+
+    for (const screen of ['results', 'user-profile']) {
+      if (screen === 'user-profile') await page.locator('#save-results-btn').click();
+      const table = page.locator(`#${screen}-screen table`).filter({has: page.locator('[data-localize="rhythmTotal"]')});
+      await expect(table.locator('tbody tr')).toHaveCount(8);
+      await page.clock.runFor(1500); // Finish the histogram animation before capturing the canvas.
+      await expect(table.locator('tbody tr').last().locator('td')).toHaveText(['8', '100', '23', '29.90', '2', '8.70%']);
+      await expect(table.locator('tfoot td')).toHaveText(['—', '139', '232.89', '2', '1.44%']);
+      await expect(page).toHaveScreenshot(`${screen}-forced-rhythm-eight-blocks-${language}.png`, snapshotOptions);
+      const viewport = table.locator('..');
+      if (screen === 'user-profile') {
+        expect(await viewport.evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
+        continue;
+      }
+      const range = table.locator('[data-block-range]');
+      await expect(range).toContainText('1–3 / 8');
+      const header = table.locator('thead');
+      const footer = table.locator('tfoot');
+      const top = await header.boundingBox();
+      const bottom = await footer.boundingBox();
+      // Align row 3 with the bottom of the sticky header instead of slicing through a row.
+      await viewport.evaluate(el => {
+        const rows = el.querySelectorAll('tbody tr');
+        el.scrollTop = rows[2].getBoundingClientRect().top - rows[0].getBoundingClientRect().top;
+      });
+      await expect(range).toContainText('3–5 / 8');
+      expect(await header.boundingBox()).toEqual(top);
+      expect(await footer.boundingBox()).toEqual(bottom);
+      await expect(page).toHaveScreenshot(`forced-rhythm-mid-scroll-${language}.png`, snapshotOptions);
+      await viewport.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      await expect(range).toContainText('6–8 / 8');
+      expect(await header.boundingBox()).toEqual(top);
+      expect(await footer.boundingBox()).toEqual(bottom);
+      await expect(table.locator('tbody tr').last()).toBeInViewport({ratio: 1});
+      await expect(page).toHaveScreenshot(`forced-rhythm-scrolled-${language}.png`, snapshotOptions);
+    }
+  });
+
+  test(`forced rhythm eight completed blocks in ${language}`, async ({page}) => {
+    test.setTimeout(90_000);
+    if (language === 'uk') await page.locator('#language-toggle').uncheck();
+    await page.clock.install({time: new Date('2026-01-20T09:59:00Z')});
+    await page.clock.pauseAt(new Date('2026-01-20T10:00:00Z'));
+    await page.locator('#service-reaction').click();
+    await fillPersonalData(page);
+    await page.locator('#protocol-select').selectOption('forced-rhythm');
+    await page.locator('#compact-use-pregenerated-stimuli').check();
+    await page.locator('#start-test-btn').click();
+    const panel = page.locator('#test-stimulus-container');
+    // React to each displayed target, leaving triangles alone.
+    await panel.evaluate(container => {
+      new MutationObserver(() => {
+        const shape = container.querySelector('svg > *')?.tagName;
+        const code = shape === 'circle' ? 'ArrowLeft' : shape === 'rect' ? 'ArrowRight' : null;
+        if (!code) return;
+        setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', {code})), 250);
+        setTimeout(() => document.dispatchEvent(new KeyboardEvent('keyup', {code})), 330);
+      }).observe(container, {childList: true});
+    });
+    await page.clock.runFor(4000);
+    for (let block = 1; block <= 8; block++) {
+      await page.clock.runFor(30_000);
+      await expect(panel.locator('tbody tr')).toHaveCount(block);
+      if (block < 8) {
+        await page.locator('#rhythm-continue').click();
+        await page.clock.runFor(4000);
+      }
+    }
+    await expect(panel.locator('tbody tr').last()).toBeInViewport({ratio: 1});
+    await expect(panel.locator('tfoot')).toBeInViewport({ratio: 1});
+    await expect(panel.locator('tfoot th')).toHaveText(language === 'uk' ? 'Разом' : 'Total');
+    await expect(page).toHaveScreenshot(`forced-rhythm-eight-blocks-${language}.png`, snapshotOptions);
+  });
+}

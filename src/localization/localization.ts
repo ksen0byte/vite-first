@@ -101,6 +101,36 @@ const localization: LocalizationKeys = {
   rightHand: {en: "Right hand", uk: "Права рука"},
   leftHand: {en: "Left hand", uk: "Ліва рука"},
   optimalProtocol: {en: "Optimal protocol", uk: "Оптимальний протокол"},
+  rhythmProtocol: {en: "Forced rhythm", uk: "Нав’язаний ритм"},
+  rhythmSpeed: {en: "Speed", uk: "Швидкість"},
+  acceleration: {en: "Acceleration", uk: "Приріст швидкості"},
+  blockDuration: {en: "Block duration", uk: "Тривалість серії"},
+  rhythmSpeedUnit: {en: "stimuli/min", uk: "подр./хв"},
+  rhythmHint: {
+    en: "Nominal speed sets the blank interval (60,000 ÷ speed in ms). Including exposure, the actual rate is",
+    uk: "Номінальна швидкість визначає паузу (60 000 ÷ швидкість у мс). З урахуванням експозиції фактична частота становить"
+  },
+  rhythmInstruction: {en: " Each block runs at a fixed pace. Continue at a faster pace after each successful block.", uk: " Темп у межах серії сталий. Після успішної серії переходьте до вищого темпу."},
+  rhythmTraining: {en: "Training (one block, unsaved)", uk: "Тренування (одна серія без збереження)"},
+  rhythmAbort: {en: "Abort", uk: "Перервати"},
+  rhythmPassed: {en: "Block passed", uk: "Серію пройдено"},
+  rhythmRest: {en: "Take a moment to rest. Start the next block when you’re ready.", uk: "Зробіть невелику перерву. Коли будете готові, почніть наступну серію."},
+  rhythmContinue: {en: "Start next block", uk: "Почати наступну серію"},
+  rhythmNextSpeed: {en: "Next speed", uk: "Швидкість наступної серії"},
+  rhythmRateUnit: {en: "stimuli/s", uk: "подр./с"},
+  rhythmErrorRate: {en: "Error rate", uk: "Частка помилок"},
+  rhythmTotal: {en: "Total", uk: "Разом"},
+  rhythmScroll: {en: "Scrollable block results", uk: "Результати серій із прокручуванням"},
+  rhythmBlock: {en: "Block", uk: "Серія"},
+  rhythmErrors: {en: "Errors", uk: "Помилки"},
+  rhythmMobilityHelp: {
+    en: "The highest speed at which you made fewer than 5.5% errors. A dash means no block was passed.",
+    uk: "Найвища швидкість, за якої частка помилок була меншою за 5,5 %. Прочерк означає, що не пройдено жодної серії."
+  },
+  rhythmStrengthHelp: {
+    en: "Errors as a percentage of all stimuli across all blocks, including the failed block. Lower is better.",
+    uk: "Відсоток помилок від загальної кількості подразників у всіх серіях, включно з непройденою. Що менше помилок, то вищий показник сили нервових процесів."
+  },
   feedbackProtocol: {en: "Feedback protocol", uk: "Протокол зворотного зв’язку"},
   feedbackInitialExposure: {en: "Initial exposure", uk: "Початкова експозиція"},
   feedbackAdjustmentStep: {en: "Adjustment step", uk: "Крок зміни"},

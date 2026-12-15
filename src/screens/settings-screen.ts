@@ -1,17 +1,17 @@
+import {rhythmDelay} from "../domain/forced-rhythm.ts";
 import {
   AppContext,
   TestMode,
   TestType,
   Hand,
   TestSettings,
-  OptimalSettings,
-  FeedbackMobilitySettings,
-  FeedbackStrengthSettings,
+  isOptimal,
+  isForcedRhythm,
   isFeedback,
   isFeedbackMobility,
-  feedbackTuning
+  isFeedbackStrength,
 } from "../config/domain.ts";
-import {defaultAppContext, parameterPairs, parameters, ParameterDefinition} from "../config/settings.ts";
+import {isBlockDuration, isSpeedIncrement, defaultAppContext, parameterPairs, parameters, ParameterDefinition} from "../config/settings.ts";
 import {localize, updateLanguageUI} from "../localization/localization.ts";
 import {setupFooter} from "../components/footer.ts";
 import {setupHeader} from "../components/header.ts";
@@ -27,7 +27,7 @@ const PREVIEW_STIMULUS_SIZE = 28;
 const PREVIEW_COMBINED_COMPONENT_SIZE = 14;
 const PREVIEW_WORD_SIZE = 8;
 
-type CompactProtocolValue = "optimal" | "feedback";
+type CompactProtocolValue = "optimal" | "feedback" | "forced-rhythm";
 type CompactFeedbackModeValue = "mobility" | "strength";
 type CompactModeValue = "standard" | CompactFeedbackModeValue;
 
@@ -48,10 +48,13 @@ type CompactSettingsState = Readonly<{
  * The hint reserves no space while valid; fields in a cross-field min/max pair
  * carry a specific error message that replaces the generic range text.
  */
-const parameterField = (definition: ParameterDefinition, value: number, errorKey: string | null = null, disabled = false): string => `
+const parameterField = (definition: ParameterDefinition, value: number, {errorKey, disabled, help}: {errorKey?: string; disabled?: boolean; help?: string} = {}): string => `
   <div class="block w-full min-w-0">
     <div class="mb-1.5 flex flex-col cursor-default" id="${definition.id}-meta">
-      <span class="truncate text-sm font-medium leading-tight text-base-content" data-localize="${definition.labelKey}"></span>
+      ${help ? `<div class="flex items-center gap-1 text-sm font-medium leading-tight text-base-content">
+        <span class="truncate" data-localize="${definition.labelKey}"></span>
+        ${help}
+      </div>` : `<span class="truncate text-sm font-medium leading-tight text-base-content" data-localize="${definition.labelKey}"></span>`}
       <div class="mt-0.5 flex items-center justify-between text-xs tabular-nums text-base-content/55">
         <span class="truncate pr-2">${definition.min}&ndash;${definition.max} <span data-localize="${definition.unitKey}"></span></span>
         <span class="shrink-0">±${definition.step}</span>
@@ -70,14 +73,14 @@ const parameterField = (definition: ParameterDefinition, value: number, errorKey
 
 const renderDelayRangeFields = (minValue: number, maxValue: number, disabled = false): string => `
   <div class="col-span-full grid min-w-0 grid-cols-2 gap-3">
-    ${parameterField(parameters.exposureDelayMin, minValue, "delayMinExceedsMaxError", disabled)}
-    ${parameterField(parameters.exposureDelayMax, maxValue, null, disabled)}
+    ${parameterField(parameters.exposureDelayMin, minValue, {errorKey: "delayMinExceedsMaxError", disabled})}
+    ${parameterField(parameters.exposureDelayMax, maxValue, {disabled})}
   </div>`;
 
-const renderPregeneratedOptions = (settings: AppContext["testSettings"], showDelayOption: boolean): string => `
+const renderPregeneratedOptions = (settings: AppContext["testSettings"], protocol: CompactProtocolValue): string => `
   <div class="col-span-full grid min-w-0 gap-3 border-t border-base-300 pt-3">
-    ${showDelayOption ? `<label class="flex min-w-0 items-start gap-3 rounded-box px-2 py-2 cursor-pointer hover:bg-base-200">
-      <input id="compact-use-pregenerated-delay" type="checkbox" class="checkbox settings-checkbox checkbox-md mt-0.5 shrink-0" ${(settings as OptimalSettings).usePregenerated.exposureDelay ? "checked" : ""} />
+    ${protocol === "optimal" ? `<label class="flex min-w-0 items-start gap-3 rounded-box px-2 py-2 cursor-pointer hover:bg-base-200">
+      <input id="compact-use-pregenerated-delay" type="checkbox" class="checkbox settings-checkbox checkbox-md mt-0.5 shrink-0" ${!isOptimal(settings) || settings.usePregenerated.exposureDelay ? "checked" : ""} />
       <span class="min-w-0">
         <span class="block text-sm font-medium leading-6" data-localize="usePregeneratedDelay"></span>
         <span class="block text-xs leading-5 text-base-content/70" data-localize="usePregeneratedDelayHint"></span>
@@ -140,9 +143,9 @@ function compactSettingsScreenHTML(appContext: AppContext): string {
 
     <section class="card bg-base-100 shadow-sm"><div class="card-body p-4">
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 ${features.feedbackModes ? 'lg:grid-cols-5' : 'lg:grid-cols-3'}">
-        <label ${features.feedbackModes ? '' : 'hidden'} class="${features.feedbackModes ? 'block' : 'hidden'} w-full min-w-0"><span class="mb-1 block text-sm font-medium" data-localize="protocolLabel"></span><select id="protocol-select" class="select select-md select-bordered w-full text-base"><option value="optimal" ${appContext.testSettings.protocolMode === 'optimal' ? 'selected' : ''} data-localize="optimalProtocol"></option>${features.feedbackModes ? `<option value="feedback" ${appContext.testSettings.protocolMode !== 'optimal' ? 'selected' : ''} data-localize="feedbackProtocol"></option>` : ''}</select></label>
-        <label ${features.feedbackModes ? '' : 'hidden'} class="${features.feedbackModes ? 'block' : 'hidden'} w-full min-w-0"><span class="mb-1 block text-sm font-medium" data-localize="regimeLabel"></span><select id="mode-select" class="select select-md select-bordered w-full text-base"></select></label>
-        <label class="block w-full min-w-0"><span class="mb-1 block text-sm font-medium" data-localize="submodeLabel"></span><select id="test-type-select" class="select select-md select-bordered w-full text-base"></select></label>
+        <label ${features.feedbackModes ? '' : 'hidden'} class="${features.feedbackModes ? 'block' : 'hidden'} w-full min-w-0"><span class="mb-1 block text-sm font-medium" data-localize="protocolLabel"></span><select id="protocol-select" class="select select-md select-bordered w-full text-base"><option value="optimal" ${appContext.testSettings.protocolMode === 'optimal' ? 'selected' : ''} data-localize="optimalProtocol"></option>${features.feedbackModes ? `<option value="feedback" ${isFeedback(appContext.testSettings) ? 'selected' : ''} data-localize="feedbackProtocol"></option><option value="forced-rhythm" ${appContext.testSettings.protocolMode === "forced-rhythm" ? "selected" : ""} data-localize="rhythmProtocol"></option>` : ''}</select></label>
+        <label id="mode-select-label" ${features.feedbackModes ? '' : 'hidden'} class="${features.feedbackModes ? 'block' : 'hidden'} w-full min-w-0"><span class="mb-1 block text-sm font-medium" data-localize="regimeLabel"></span><select id="mode-select" class="select select-md select-bordered w-full text-base"></select></label>
+        <label id="test-type-select-label" class="block w-full min-w-0"><span class="mb-1 block text-sm font-medium" data-localize="submodeLabel"></span><select id="test-type-select" class="select select-md select-bordered w-full text-base"></select></label>
         <label class="block w-full min-w-0"><span class="mb-1 block text-sm font-medium" data-localize="stimulusTypeLabel"></span><select id="stimulus-select" class="select select-md select-bordered w-full text-base"></select></label>
         <label id="hand-select-label" class="block w-full min-w-0"><span class="mb-1 block text-sm font-medium" data-localize="handLabel"></span><select id="hand-select" class="select select-md select-bordered w-full text-base"></select></label>
       </div>
@@ -162,7 +165,7 @@ function setupCompactSettings(appContext: AppContext): void {
   const stimulus = document.getElementById("stimulus-select") as HTMLSelectElement;
   const hand = document.getElementById("hand-select") as HTMLSelectElement;
   const handLabel = document.getElementById("hand-select-label") as HTMLElement;
-  const initialProtocol: CompactProtocolValue = features.feedbackModes && isFeedback(appContext.testSettings) ? "feedback" : "optimal";
+  const initialProtocol: CompactProtocolValue = !features.feedbackModes ? "optimal" : isFeedback(appContext.testSettings) ? "feedback" : appContext.testSettings.protocolMode;
   const initialFeedbackMode: CompactFeedbackModeValue =
     appContext.testSettings.protocolMode === "feedback-strength" ? "strength" : "mobility";
   const initialHand: Hand = appContext.testSettings.hand ?? "right";
@@ -193,7 +196,10 @@ function setupCompactSettings(appContext: AppContext): void {
     // no effect and would misleadingly imply that only one hand is tested.
     const isCrt23 = currentState.testType === "crt2-3";
     fill(mode, modeOptions(currentState), currentMode);
-    fill(testType, currentState.protocol === "feedback" ? [
+    const rhythm = currentState.protocol === "forced-rhythm";
+    document.getElementById("mode-select-label")?.classList.toggle("hidden", rhythm || !features.feedbackModes);
+    document.getElementById("test-type-select-label")?.classList.toggle("hidden", rhythm);
+    fill(testType, currentState.protocol !== "optimal" ? [
       {value: "crt2-3", key: "testTypeRV23Short"},
     ] : [
       {value: "svmr", key: "testTypePzmrShort"},
@@ -215,7 +221,6 @@ function setupCompactSettings(appContext: AppContext): void {
     hand.classList.toggle("opacity-60", isCrt23);
     handLabel?.classList.toggle("opacity-40", isCrt23);
     handLabel?.classList.toggle("cursor-not-allowed", isCrt23);
-    renderCompactParameters(appContext, currentState.protocol, currentMode);
     renderCompactInstruction(currentState.testType, currentState.stimulus, currentState.protocol);
     updateLanguageUI();
     renderCompactPreview(currentState.stimulus, currentState.testType, currentState.protocol, currentMode);
@@ -227,19 +232,24 @@ function setupCompactSettings(appContext: AppContext): void {
     syncParameterHints();
     renderCompactPreview(state.stimulus, state.testType, state.protocol, getModeValue(state));
   };
+  // Only protocol and mode change the fields. Other edits keep the user's input.
+  const refreshFields = () => {
+    renderCompactParameters(appContext, state.protocol, getModeValue(state));
+    refresh(state);
+  };
   protocol.addEventListener("change", () => {
     const nextProtocol = features.feedbackModes ? protocol.value as CompactProtocolValue : 'optimal';
     state = nextProtocol === "optimal"
       ? {...state, protocol: "optimal"}
-      : {...state, protocol: "feedback", testType: "crt2-3"};
-    refresh(state);
+      : {...state, protocol: nextProtocol, testType: "crt2-3"};
+    refreshFields();
   });
   mode.addEventListener("change", () => {
     const nextMode = features.feedbackModes ? mode.value as CompactModeValue : 'standard';
     state = nextMode === "standard"
       ? {...state, protocol: "optimal"}
       : {...state, protocol: "feedback", feedbackMode: nextMode};
-    refresh(state);
+    refreshFields();
   });
   testType.addEventListener("change", () => {
     state = {...state, testType: testType.value as TestType};
@@ -257,91 +267,65 @@ function setupCompactSettings(appContext: AppContext): void {
   parametersRoot.addEventListener("input", onParametersChanged);
   // :user-invalid only matches once the field loses focus, so re-sync on blur.
   parametersRoot.addEventListener("focusout", () => syncParameterHints());
-  refresh(state);
+  refreshFields();
+}
+
+const rhythmSpeedHelp = `<span tabindex="0" class="tooltip tooltip-top cursor-help text-xs">
+          <span class="tooltip-content w-64 font-normal" id="rhythm-speed-help" role="tooltip">
+            <span data-localize="rhythmHint"></span> <span id="rhythm-rate"></span> <span data-localize="rhythmRateUnit"></span>.
+          </span>(?)</span>`;
+
+function protocolFields(ts: TestSettings, protocol: CompactProtocolValue, submode: CompactModeValue): string[] {
+  const exposure = isFeedback(ts) ? parameters.exposureTime.defaultValue : ts.exposureTime;
+  switch (protocol) {
+    case "optimal": {
+      const previous = isOptimal(ts) ? ts : undefined;
+      return [
+        parameterField(parameters.stimulusCount, previous?.stimulusCount ?? parameters.stimulusCount.defaultValue),
+        parameterField(parameters.exposureTime, exposure),
+        renderDelayRangeFields(
+          previous?.exposureDelay[0] ?? parameters.exposureDelayMin.defaultValue,
+          previous?.exposureDelay[1] ?? parameters.exposureDelayMax.defaultValue,
+          previous?.usePregenerated.exposureDelay ?? true
+        ),
+      ];
+    }
+    case "feedback": {
+      const tuning = isFeedback(ts) ? ts.feedback : undefined;
+      return [
+        submode === "strength"
+          ? parameterField(parameters.feedbackDuration, isFeedbackStrength(ts) ? ts.feedback.duration : parameters.feedbackDuration.defaultValue)
+          : parameterField(parameters.feedbackStimulusCount, isFeedbackMobility(ts) ? ts.stimulusCount : parameters.feedbackStimulusCount.defaultValue),
+        parameterField(parameters.feedbackInitialExposure, tuning?.initialExposure ?? parameters.feedbackInitialExposure.defaultValue),
+        parameterField(parameters.feedbackAdjustmentStep, tuning?.adjustmentStep ?? parameters.feedbackAdjustmentStep.defaultValue),
+        parameterField(parameters.feedbackMinExposure, tuning?.minExposure ?? parameters.feedbackMinExposure.defaultValue, {errorKey: "exposureMinExceedsMaxError"}),
+        parameterField(parameters.feedbackMaxExposure, tuning?.maxExposure ?? parameters.feedbackMaxExposure.defaultValue),
+        parameterField(parameters.feedbackPause, tuning?.pause ?? parameters.feedbackPause.defaultValue),
+      ];
+    }
+    case "forced-rhythm": {
+      const previous = isForcedRhythm(ts) ? ts : undefined;
+      return [
+        parameterField(parameters.exposureTime, exposure),
+        parameterField(parameters.blockDuration, previous?.blockDuration ?? parameters.blockDuration.defaultValue),
+        parameterField(parameters.initialSpeed, previous?.initialSpeed ?? parameters.initialSpeed.defaultValue, {help: rhythmSpeedHelp}),
+        parameterField(parameters.acceleration, previous?.acceleration ?? parameters.acceleration.defaultValue),
+        `<label class="col-span-full lg:col-start-3 lg:col-span-2 flex min-h-[42px] self-end cursor-pointer items-center gap-3 rounded-box px-2 py-2 hover:bg-base-200">
+          <input type="checkbox" class="checkbox settings-checkbox checkbox-md shrink-0" id="rhythm-training" ${previous?.training ? "checked" : ""}>
+          <span class="text-sm font-medium" data-localize="rhythmTraining"></span>
+        </label>`,
+      ];
+    }
+  }
 }
 
 function renderCompactParameters(appContext: AppContext, protocol: CompactProtocolValue, submode: CompactModeValue): void {
   const ts = appContext.testSettings;
-  // Build a preview settings object that reflects the chosen protocol/submode.
-  // The stored context may still be optimal while the user is previewing the
-  // feedback fields, so we project onto the selected arm.
-  const previewSettings: TestSettings = protocol === "feedback"
-    ? submode === "strength"
-      ? {
-        protocolMode: "feedback-strength",
-        testMode: ts.testMode,
-        hand: ts.hand ?? 'right',
-        stimulusSize: ts.stimulusSize,
-        testType: ts.testType,
-        usePregenerated: {stimuli: ts.usePregenerated.stimuli},
-        feedback: (isFeedback(ts) ? ts.feedback : {
-          initialExposure: 900,
-          adjustmentStep: 20,
-          minExposure: 20,
-          maxExposure: 900,
-          pause: 200,
-          duration: 300
-        }) as FeedbackStrengthSettings["feedback"],
-      }
-      : {
-        protocolMode: "feedback-mobility",
-        testMode: ts.testMode,
-        hand: ts.hand ?? 'right',
-        stimulusSize: ts.stimulusSize,
-        stimulusCount: isFeedbackMobility(ts) ? ts.stimulusCount : 120,
-        testType: ts.testType,
-        usePregenerated: {stimuli: ts.usePregenerated.stimuli},
-        feedback: isFeedback(ts)
-          ? ts.feedback
-          : {initialExposure: 900, adjustmentStep: 20, minExposure: 20, maxExposure: 900, pause: 200},
-      }
-    : {
-      protocolMode: "optimal",
-      testMode: ts.testMode,
-      hand: ts.hand ?? 'right',
-      stimulusSize: ts.stimulusSize,
-      exposureTime: (ts as OptimalSettings).exposureTime ?? 700,
-      exposureDelay: (ts as OptimalSettings).exposureDelay ?? [500, 1900],
-      stimulusCount: (ts as OptimalSettings).stimulusCount ?? 50,
-      testType: ts.testType,
-      usePregenerated: {exposureDelay: (ts as OptimalSettings).usePregenerated?.exposureDelay ?? true, stimuli: ts.usePregenerated.stimuli},
-    };
-
-  const rows = protocol === "feedback"
-    ? submode === "strength"
-      ? [
-        parameterField(parameters.stimulusSize, previewSettings.stimulusSize),
-        parameterField(parameters.feedbackDuration, (previewSettings as FeedbackStrengthSettings).feedback.duration),
-        parameterField(parameters.feedbackInitialExposure, feedbackTuning(previewSettings).initialExposure),
-        parameterField(parameters.feedbackAdjustmentStep, feedbackTuning(previewSettings).adjustmentStep),
-        parameterField(parameters.feedbackMinExposure, feedbackTuning(previewSettings).minExposure, "exposureMinExceedsMaxError"),
-        parameterField(parameters.feedbackMaxExposure, feedbackTuning(previewSettings).maxExposure),
-        parameterField(parameters.feedbackPause, feedbackTuning(previewSettings).pause),
-      ]
-      : [
-        parameterField(parameters.stimulusSize, previewSettings.stimulusSize),
-        parameterField(parameters.feedbackStimulusCount, (previewSettings as FeedbackMobilitySettings).stimulusCount),
-        parameterField(parameters.feedbackInitialExposure, feedbackTuning(previewSettings).initialExposure),
-        parameterField(parameters.feedbackAdjustmentStep, feedbackTuning(previewSettings).adjustmentStep),
-        parameterField(parameters.feedbackMinExposure, feedbackTuning(previewSettings).minExposure, "exposureMinExceedsMaxError"),
-        parameterField(parameters.feedbackMaxExposure, feedbackTuning(previewSettings).maxExposure),
-        parameterField(parameters.feedbackPause, feedbackTuning(previewSettings).pause),
-      ]
-    : [
-      parameterField(parameters.stimulusSize, previewSettings.stimulusSize),
-      parameterField(parameters.stimulusCount, (previewSettings as OptimalSettings).stimulusCount),
-      parameterField(parameters.exposureTime, (previewSettings as OptimalSettings).exposureTime),
-      renderDelayRangeFields(
-        (previewSettings as OptimalSettings).exposureDelay[0],
-        (previewSettings as OptimalSettings).exposureDelay[1],
-        (previewSettings as OptimalSettings).usePregenerated.exposureDelay
-      ),
-    ];
-  // The pregenerated-delays option only applies to the optimal protocol's
-  // random delay range; feedback cadence uses the fixed pause, so the checkbox
-  // is hidden there and the stored flag is passed through untouched.
-  document.getElementById("compact-parameters")!.innerHTML =
-    rows.join("") + renderPregeneratedOptions(previewSettings, protocol === "optimal");
+  document.getElementById("compact-parameters")!.innerHTML = [
+    parameterField(parameters.stimulusSize, ts.stimulusSize),
+    ...protocolFields(ts, protocol, submode),
+    renderPregeneratedOptions(ts, protocol),
+  ].join("");
 
   // If pregenerated delay is checked, disable the delay min/max inputs
   if (protocol === "optimal") {
@@ -376,7 +360,7 @@ function renderCompactParameters(appContext: AppContext, protocol: CompactProtoc
 
 function renderCompactInstruction(testType: TestType, testMode: TestMode, protocol: CompactProtocolValue): void {
   const taskKey = testType === "svmr" ? "instructionSvmr" : testType === "crt1-3" ? `instructionCRT13_${testMode}` : `instructionCRT23_${testMode}`;
-  const protocolKey = protocol === "feedback" ? "instructionFeedback" : "instructionOptimal";
+  const protocolKey = protocol === "forced-rhythm" ? "rhythmInstruction" : protocol === "feedback" ? "instructionFeedback" : "instructionOptimal";
   const instruction = document.getElementById("compact-instruction")!;
   delete instruction.dataset.localizeHtml;
   instruction.dataset.instructionTask = taskKey;
@@ -405,7 +389,13 @@ function renderCompactPreview(testMode: TestMode, testType: TestType, protocol: 
   let delayMin: number;
   let delayMax: number;
   let usePregeneratedDelay = false;
-  if (!isFeedback) {
+  const rhythm = protocol === "forced-rhythm";
+  if (rhythm) {
+    const delay = rhythmDelay(readNumberInput(parameters.initialSpeed));
+    delayMin = delayMax = Math.round(delay);
+    const rate = document.getElementById("rhythm-rate");
+    if (rate) rate.textContent = (1000 / (exposure + delay)).toFixed(2);
+  } else if (!isFeedback) {
     const pregenCheckbox = document.getElementById("compact-use-pregenerated-delay") as HTMLInputElement | null;
     usePregeneratedDelay = pregenCheckbox?.checked ?? false;
     if (usePregeneratedDelay) {
@@ -422,8 +412,8 @@ function renderCompactPreview(testMode: TestMode, testType: TestType, protocol: 
   }
 
   // Session-extent badge: count-driven (optimal/mobility) vs time-driven (strength).
-  const sessionBadge = isStrength
-    ? `<span class="rounded border border-gray-500 px-2 py-1 font-mono">⏱ ${readNumberInput(parameters.feedbackDuration)}&nbsp;<span data-localize="s"></span></span>`
+  const sessionBadge = isStrength || rhythm
+    ? `<span class="rounded border border-gray-500 px-2 py-1 font-mono">⏱ ${readNumberInput(rhythm ? parameters.blockDuration : parameters.feedbackDuration)}&nbsp;<span data-localize="s"></span></span>`
     : `<span class="font-mono">× ${(isFeedback ? readNumberInput(parameters.feedbackStimulusCount) : readNumberInput(parameters.stimulusCount))}&nbsp;<span data-localize="units"></span></span>`;
 
   const adaptationBadge = isFeedback
@@ -439,7 +429,7 @@ function renderCompactPreview(testMode: TestMode, testType: TestType, protocol: 
   const pauseLabel = `<span data-localize="previewPauseState"></span>&nbsp;[${rangeText}&nbsp;<span data-localize="ms"></span>]`;
   const pauseChip = `<span class="rounded border border-gray-700 px-2 py-1">${pauseLabel}</span>`;
   const stimulusChip = `<span class="rounded border border-gray-500 px-2 py-1"><span data-localize="previewStimulusState"></span>&nbsp;[${exposure}&nbsp;<span data-localize="ms"></span>]</span>`;
-  const leadingPause = isFeedback ? "" : `${pauseChip}<span>→</span>`;
+  const leadingPause = isFeedback || rhythm ? "" : `${pauseChip}<span>→</span>`;
   const stateDiagram = `<div class="absolute bottom-2 left-3 right-3 flex flex-wrap items-center justify-center gap-2 text-xs text-gray-300">${leadingPause}${stimulusChip}<span>→</span>${pauseChip}${adaptationBadge}${sessionBadge}</div>`;
   preview.innerHTML = `<div class="relative flex min-h-[30rem] w-full items-center justify-center overflow-hidden rounded-box bg-black py-10 text-white">${stimulus}${stateDiagram}</div>`;
   updateLanguageUI(preview);
@@ -464,6 +454,7 @@ function compactStimulusForAction(testMode: TestMode, action: "left" | "right" |
   if (testMode === "words") return getWordCategoryHtml(category, PREVIEW_WORD_SIZE, "white");
   return `<div class="grid grid-cols-2 grid-rows-[auto_auto] items-center justify-items-center gap-1 overflow-hidden"><div>${getColorRectangleHtml(PREVIEW_COMBINED_COMPONENT_SIZE, color)}</div><div>${getShapeSvgWithStroke(PREVIEW_COMBINED_COMPONENT_SIZE, "currentColor", shape)}</div><div class="col-span-2 max-w-full overflow-hidden">${getWordCategoryHtml(category, PREVIEW_WORD_SIZE, "white")}</div></div>`;
 }
+
 
 /**
  * Reads a numeric parameter strictly against its ParameterDefinition. Empty or
@@ -606,6 +597,19 @@ function compactStartButtonCallback(): void {
       exposureTime: readNumberInput(parameters.exposureTime),
       exposureDelay: [delayMin, delayMax],
       stimulusCount: readNumberInput(parameters.stimulusCount),
+    };
+  } else if (protocolMode === "forced-rhythm") {
+    const blockDuration = readNumberInput(parameters.blockDuration);
+    const acceleration = readNumberInput(parameters.acceleration);
+    if (!isBlockDuration(blockDuration) || !isSpeedIncrement(acceleration)) return;
+
+    testSettings = {
+      ...base, protocolMode, testType: "crt2-3",
+      blockDuration,
+      exposureTime: readNumberInput(parameters.exposureTime),
+      initialSpeed: readNumberInput(parameters.initialSpeed),
+      acceleration,
+      training: document.querySelector<HTMLInputElement>("#rhythm-training")?.checked ?? false,
     };
   } else if (feedbackSubmode === "strength") {
     testSettings = {

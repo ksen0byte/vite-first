@@ -5,12 +5,17 @@ import { EXPOSITION_DELAY_SEQUENCE, getStimulusFromSequence } from "./stimulus-s
 import {Stimulus} from "./types.ts";
 
 export type TestState =
+  | BetweenBlocksState
   | IdleState
   | CountingDownState
   | DelayedState
   | ShowingStimulusState
   | SpamDetectedState
   | FinishedState;
+
+export interface BetweenBlocksState {
+  readonly _tag: "BetweenBlocks";
+}
 
 export interface IdleState {
   readonly _tag: 'Idle';

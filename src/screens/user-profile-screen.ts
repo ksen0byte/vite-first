@@ -1,11 +1,14 @@
+import {reactionTimeUpperBoundMs} from "../stats/response-window.ts";
+import {rhythmBlocks} from "../domain/forced-rhythm.ts";
+import {rhythmProfileRows, rhythmTable} from "../components/rhythm-results.ts";
 // src/screens/user-profile-screen.ts
 import {setupHeader} from '../components/header';
 import {setupFooter} from '../components/footer';
 import {drawExposureTimeChart} from '../components/exposure-time-chart.ts';
 import {updateLanguageUI} from '../localization/localization';
 import {User, TestRecord} from "../db/db.ts";
-import {MultiHandReactionTimeStats, OUTCOME_BREAKDOWN, OutcomeBreakdown, ReactionTimeStats} from "../stats/ReactionTimeStats.ts";
-import {TestMode, isFeedback, isFeedbackStrength, feedbackTuning, OptimalSettings, FeedbackMobilitySettings, FeedbackStrengthSettings} from "../config/domain.ts";
+import {MultiHandReactionTimeStats, ERRORS_AND_CORRECT_REJECTIONS, ErrorOrCorrectRejection, ReactionTimeStats} from "../stats/ReactionTimeStats.ts";
+import {TestMode, isForcedRhythm, isFeedback, isFeedbackStrength, feedbackTuning, OptimalSettings, FeedbackMobilitySettings, FeedbackStrengthSettings} from "../config/domain.ts";
 import {localize} from "../localization/localization";
 import Router, {Cleanup} from "../routing/router.ts";
 import {Chart} from "chart.js";
@@ -178,16 +181,14 @@ function personalDataCardHtml(user: User) {
 function testCardHTML(index: number, test: TestRecord, baselinePzmr: TestRecord | null = null): string {
   const {testSettings, trials, date} = test;
   const {testMode, stimulusSize, testType} = testSettings;
+  const isRhythmSession = isForcedRhythm(testSettings);
+  const blocks = isRhythmSession ? rhythmBlocks(trials) : [];
   const isOptimalArm = testSettings.protocolMode === 'optimal';
   const isFeedbackSession = isFeedback(testSettings);
-  const protocolKey = testSettings.protocolMode === 'optimal' ? 'optimalProtocol' : 'feedbackProtocol';
+  const protocolKey = isRhythmSession ? 'rhythmProtocol' : testSettings.protocolMode === 'optimal' ? 'optimalProtocol' : 'feedbackProtocol';
   const submodeKey = testSettings.protocolMode === 'feedback-strength' ? 'feedbackStrength' : 'feedbackMobility';
 
-  // Late answers legitimately exceed the fixed exposure in feedback mode, so
-  // bound RT cleaning by maxExposure + pause instead of exposureTime.
-  const rtUpperBound = isFeedbackSession
-    ? feedbackTuning(testSettings).maxExposure + feedbackTuning(testSettings).pause
-    : (testSettings as OptimalSettings).exposureTime;
+  const rtUpperBound = reactionTimeUpperBoundMs(testSettings);
   const statsDebugLabel = `Profile test #${index} (${new Date(date).toLocaleString()}, ${testType})`;
 
   const showHandBreakdown = testType === "crt2-3";
@@ -210,6 +211,7 @@ function testCardHTML(index: number, test: TestRecord, baselinePzmr: TestRecord 
           <span>${new Date(date).toLocaleString()}</span>
         </h2>
 
+        ${isRhythmSession ? rhythmTable(blocks, testSettings.exposureTime) : ""}
         <div class="flex justify-between">
           <!-- Test Settings -->
           <div class="overflow-x-auto mt-4 w-full">          
@@ -237,7 +239,10 @@ function testCardHTML(index: number, test: TestRecord, baselinePzmr: TestRecord 
                 <td><strong data-localize="stimulusSizeLabel"></strong></td>
                 <td>${Math.round(stimulusSize)} <span data-localize="mm"></span></td>
               </tr>
-              ${isOptimalArm ? `
+              ${isRhythmSession ? `
+              <tr class="text-center"><td><strong data-localize="exposureTimeLabel"></strong></td><td>${testSettings.exposureTime} <span data-localize="ms"></span></td></tr>
+              <tr class="text-center"><td><strong data-localize="rhythmSpeed"></strong></td><td>${testSettings.initialSpeed} <span data-localize="rhythmSpeedUnit"></span></td></tr>
+              <tr class="text-center"><td><strong data-localize="acceleration"></strong></td><td>${testSettings.acceleration} <span data-localize="rhythmSpeedUnit"></span></td></tr>` : isOptimalArm ? `
               <tr class="text-center">
                 <td><strong data-localize="exposureTimeLabel"></strong></td>
                 <td>${Math.round(testSettings.exposureTime)} <span data-localize="ms"></span></td>
@@ -255,8 +260,8 @@ function testCardHTML(index: number, test: TestRecord, baselinePzmr: TestRecord 
                 <td>${Math.round(feedbackTuning(testSettings).pause)} <span data-localize="ms"></span></td>
               </tr>`}
               <tr class="text-center">
-                <td><strong data-localize="${isFeedbackStrength(testSettings) ? 'durationLabel' : 'stimulusCountLabel'}"></strong></td>
-                <td>${isFeedbackStrength(testSettings) ? `${(testSettings as FeedbackStrengthSettings).feedback.duration} ${localize('s')}` : `${(testSettings as OptimalSettings | FeedbackMobilitySettings).stimulusCount}`}</td>
+                <td><strong data-localize="${isRhythmSession ? "blockDuration" : isFeedbackStrength(testSettings) ? 'durationLabel' : 'stimulusCountLabel'}"></strong></td>
+                <td>${isRhythmSession ? `${testSettings.blockDuration} ${localize("s")}` : isFeedbackStrength(testSettings) ? `${(testSettings as FeedbackStrengthSettings).feedback.duration} ${localize('s')}` : `${(testSettings as OptimalSettings | FeedbackMobilitySettings).stimulusCount}`}</td>
               </tr>
               <tr class="text-center">
                 <td><strong data-localize="testTypeLabel"></strong></td>
@@ -296,6 +301,7 @@ function testCardHTML(index: number, test: TestRecord, baselinePzmr: TestRecord 
                     ${handBreakdownStatsValueHtml(statsLeft, statsRight, (handStats) => `${handStats.meanVal.toFixed(2)} <span data-localize="ms"></span>`)}
                   </td>
                 </tr>
+                ${isRhythmSession ? rhythmProfileRows(blocks, stats.errorPercentage) : ""}
                 ${features.advancedAnalysis ? `<tr class="text-center bg-primary/10 font-semibold">
                   <td>
                     <div class="inline-flex items-center justify-center gap-1">
@@ -412,7 +418,7 @@ function testCardHTML(index: number, test: TestRecord, baselinePzmr: TestRecord 
                     ${handBreakdownValueHtml(statsLeft?.errorPercentage, statsRight?.errorPercentage, (value) => `${value.toFixed(2)}%`)}
                   </td>
                 </tr>
-                ${errorBreakdownRowsHtml(stats, multiHandStats)}
+                ${errorAndRejectionRowsHtml(stats, multiHandStats)}
                 ${testSettings.testType === 'svmr' ? `
                 <tr class="text-center">
                   <td><strong data-localize="statFunctionalLevel"></strong></td>
@@ -576,8 +582,8 @@ function centralProcessingSummaryCardHtml(summary: CentralProcessingSummary): st
   </div>`;
 }
 
-function errorBreakdownRowsHtml(stats: ReactionTimeStats, multiHandStats: MultiHandReactionTimeStats | null): string {
-  return OUTCOME_BREAKDOWN.map((outcome: OutcomeBreakdown) => {
+function errorAndRejectionRowsHtml(stats: ReactionTimeStats, multiHandStats: MultiHandReactionTimeStats | null): string {
+  return ERRORS_AND_CORRECT_REJECTIONS.map((outcome: ErrorOrCorrectRejection) => {
     const leftCount = multiHandStats?.left.outcomeCountsByOutcome[outcome];
     const rightCount = multiHandStats?.right.outcomeCountsByOutcome[outcome];
     // Correct rejection records NONE/NONE, so assigning it to either hand would fabricate data.
@@ -681,7 +687,7 @@ function renderHistograms(tests: TestRecord[]): Chart[] {
       charts.push(drawExposureTimeChart(document.getElementById(`exposure-${test.id!}`)! as HTMLCanvasElement,
         test.trials, feedbackTuning(test.testSettings).adjustmentStep));
     } else {
-      const stats = new ReactionTimeStats(test.trials, test.testSettings.exposureTime, 100, test.testSettings.testType);
+      const stats = new ReactionTimeStats(test.trials, reactionTimeUpperBoundMs(test.testSettings), 100, test.testSettings.testType);
       charts.push(stats.drawHistogram(document.getElementById(`histogram-${test.id!}`)! as HTMLCanvasElement, false));
     }
   });

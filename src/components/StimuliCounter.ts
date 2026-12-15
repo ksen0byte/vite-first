@@ -1,4 +1,4 @@
-import {AppContext, isFeedbackStrength} from "../config/domain.ts";
+import {AppContext, isOptimal, isFeedbackMobility} from "../config/domain.ts";
 
 export class StimuliCounter {
   private container: HTMLElement;
@@ -11,17 +11,11 @@ export class StimuliCounter {
     this.render();
   }
 
-  /** Denominator for the counter: stimulus count for count-driven modes.
-   *  The strength submode is time-driven, so it has no fixed total and the
-   *  counter shows only the running count. */
-  private get total(): number | null {
-    const ts = this.appContext.testSettings;
-    return isFeedbackStrength(ts) ? null : ts.stimulusCount;
-  }
-
   private render(): void {
-    const total = this.total;
-    this.container.textContent = total === null ? `${this.count}` : `${this.count}/${total}`;
+    const settings = this.appContext.testSettings;
+    this.container.textContent = isOptimal(settings) || isFeedbackMobility(settings)
+      ? `${this.count}/${settings.stimulusCount}`
+      : String(this.count);
   }
 
   public get(): number {

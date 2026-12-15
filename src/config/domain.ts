@@ -69,6 +69,21 @@ export interface FeedbackStrengthSettings extends BaseSettings {
   readonly feedback: FeedbackTuning & { readonly duration: number };
 }
 
+export interface ForcedRhythmSettings extends BaseSettings {
+  readonly protocolMode: 'forced-rhythm';
+  readonly testType: 'crt2-3';
+  readonly exposureTime: number;
+  readonly blockDuration: 30 | 60;
+  readonly initialSpeed: number;
+  readonly acceleration: 5 | 10;
+  readonly training: boolean;
+}
+
+export const isOptimal = (s: TestSettings): s is OptimalSettings => s.protocolMode === "optimal";
+
+export const isForcedRhythm = (s: TestSettings): s is ForcedRhythmSettings =>
+  s.protocolMode === 'forced-rhythm';
+
 /**
  * The test configuration as a discriminated union on `protocolMode`.
  * Illegal states are unrepresentable: an optimal record cannot carry feedback
@@ -76,6 +91,7 @@ export interface FeedbackStrengthSettings extends BaseSettings {
  * cannot carry a stimulus count.
  */
 export type TestSettings =
+  | ForcedRhythmSettings
   | OptimalSettings
   | FeedbackMobilitySettings
   | FeedbackStrengthSettings;
@@ -106,6 +122,14 @@ export type ResponseTimestampMeasurement =
   | { readonly kind: "Recorded"; readonly timestampMs: number }
   | { readonly kind: "NoResponse" }
   | { readonly kind: "NotRecorded" };
+
+export interface RhythmTrial extends TrialResult {
+  readonly rhythmSpeed: number;
+}
+
+export function isRhythmTrial(trial: TrialResult): trial is RhythmTrial {
+  return "rhythmSpeed" in trial && typeof trial.rhythmSpeed === "number";
+}
 
 export interface TrialResult {
   readonly trialIndex: number;

@@ -1,15 +1,18 @@
+import {reactionTimeUpperBoundMs} from "../stats/response-window.ts";
+import {isCompleteAssessment, rhythmBlocks} from "../domain/forced-rhythm.ts";
+import {setupRhythmScroll, rhythmHighlights, rhythmTable} from "../components/rhythm-results.ts";
 // results-screen.ts
 
 import {setupHeader} from "../components/header.ts";
 import {setupFooter} from "../components/footer.ts";
 import {drawExposureTimeChart} from "../components/exposure-time-chart.ts";
 import {localize, updateLanguageUI} from "../localization/localization.ts";
-import {MultiHandReactionTimeStats, OUTCOME_BREAKDOWN, ReactionTimeStats} from "../stats/ReactionTimeStats.ts";
+import {MultiHandReactionTimeStats, ERRORS_AND_CORRECT_REJECTIONS, ReactionTimeStats} from "../stats/ReactionTimeStats.ts";
 import {getTestsForUser, saveTestRecord, upsertUser} from "../db/operations.ts";
 import {TestRecord} from "../db/db.ts";
 import AppContextManager from "../config/AppContextManager.ts";
 import Router from "../routing/router.ts";
-import {TrialResult, TestMode, TestSettings, OptimalSettings, FeedbackMobilitySettings, FeedbackStrengthSettings, isFeedback, feedbackTuning} from "../config/domain.ts";
+import {TrialResult, TestMode, TestSettings, OptimalSettings, FeedbackMobilitySettings, FeedbackStrengthSettings, isForcedRhythm, isFeedback, feedbackTuning} from "../config/domain.ts";
 import {summarizeExposure} from "../stats/exposure-curve.ts";
 import {getHandLocalizationKey} from "../config/settings.ts";
 import {calculateCpiFromStats, getTestStats, CrtTestType} from "../stats/central-processing.ts";
@@ -49,25 +52,24 @@ export function setupResultsScreen(
       </div>
     `;
     setupHeader(appContainer);
-    setupFooter(appContainer, footerHtml({kind: 'sequence-complete'}), []);
+    setupFooter(appContainer, footerHtml({kind: 'sequence-complete'}, false), []);
     updateLanguageUI();
     return;
   }
 
   // Frequency distribution
   const testSettings = AppContextManager.getContext().testSettings;
+  const isRhythmSession = isForcedRhythm(testSettings);
+  const canSave = !isRhythmSession || isCompleteAssessment(testSettings, trialResults);
+  const blocks = isRhythmSession ? rhythmBlocks(trialResults) : [];
   const nextTestRecommendation = recommendNextTest(testSettings);
   const isFeedbackSession = isFeedback(testSettings);
   const testType = testSettings.testType;
-  // Late answers legitimately exceed the fixed exposure, so feedback sessions
-  // bound the RT cleaning by maxExposure + pause instead of exposureTime.
-  const rtUpperBound = isFeedbackSession
-    ? feedbackTuning(testSettings).maxExposure + feedbackTuning(testSettings).pause
-    : testSettings.exposureTime;
+  const rtUpperBound = reactionTimeUpperBoundMs(testSettings);
   const multiHandStats = new MultiHandReactionTimeStats(trialResults, rtUpperBound, 100, "Current test results", testType);
   const reactionTimeStats = multiHandStats.total;
   const showHandBreakdown = testType === "crt2-3";
-  const errorBreakdownStats = errorBreakdownStatsHtml(multiHandStats, showHandBreakdown);
+  const errorBreakdownStats = errorAndRejectionStatsHtml(multiHandStats, showHandBreakdown);
   const exposureSummary = isFeedback(testSettings) ? feedbackExposureStatsHtml(trialResults, testSettings) : "";
 
   const functionalLevelVal = reactionTimeStats.calculateFunctionalLevel();
@@ -76,7 +78,7 @@ export function setupResultsScreen(
 
   // Render
   appContainer.innerHTML = `
-    <div id="results-screen" class="flex flex-col flex-1 min-h-0 lg:h-[calc(100vh-8rem)] lg:max-h-[calc(100vh-8rem)] p-3 sm:p-4 space-y-2 sm:space-y-3 overflow-y-auto lg:overflow-hidden">
+    <div id="results-screen" class="flex flex-col flex-1 min-h-0 lg:h-[calc(100vh-8rem)] lg:max-h-[calc(100vh-8rem)] p-3 sm:p-4 space-y-2 sm:space-y-3 overflow-y-auto ${isRhythmSession ? "" : "lg:overflow-hidden"}">
       <!-- Title & Info -->
       <div class="flex items-center justify-between mb-1 flex-wrap gap-2">
         <h2 class="text-xl sm:text-2xl font-bold" data-localize="testResultsTitle">Test Results</h2>
@@ -89,6 +91,8 @@ export function setupResultsScreen(
 
       <!-- Important measures share one highlighted panel. -->
       <div id="important-stats-group" class="bg-primary/10 ring-2 ring-primary ring-inset rounded-box shadow w-full shrink-0">
+      ${isRhythmSession && testSettings.training ? '<div class="text-center p-2" data-localize="rhythmTraining"></div>' : ""}
+      ${isRhythmSession ? rhythmHighlights(blocks, reactionTimeStats.errorPercentage) : ""}
       <div id="primary-stats-grid" class="grid grid-cols-1 ${features.advancedAnalysis ? (testType === 'crt2-3' ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3') : ''} divide-y sm:divide-y-0 sm:divide-x divide-primary/20 w-full">
 
         <!-- Mean -->
@@ -246,6 +250,7 @@ export function setupResultsScreen(
         ` : ''}
       </div>
 
+      ${isRhythmSession ? rhythmTable(blocks, testSettings.exposureTime, "results") : ""}
       <!-- Exposure history for feedback; frequency distribution for optimal tests. -->
       <div class="flex-1 min-h-[220px] grid grid-cols-1 gap-3">
       <div id="results-chart-container" class="relative min-h-[220px] min-w-0 w-full p-4 bg-base-100 rounded-box shadow overflow-hidden">
@@ -258,16 +263,17 @@ export function setupResultsScreen(
   `;
 
   setupHeader(appContainer);
-  setupFooter(appContainer, footerHtml(nextTestRecommendation), [
-    {buttonFn: () => document.getElementById("dont-save-and-quit-btn")! as HTMLButtonElement, callback: () => Router.navigate("/settings")},
-    {
-      buttonFn: () => document.getElementById("save-results-btn")! as HTMLButtonElement,
-      callback: async () => await saveResultsAndSetupNextScreen(reactionTimes, {kind: 'profile'})
-    }
+  setupRhythmScroll(appContainer);
+  const save = createTestSaveHandler(reactionTimes);
+  setupFooter(appContainer, footerHtml(nextTestRecommendation, canSave), [
+    {buttonFn: () => document.querySelector<HTMLButtonElement>("#dont-save-and-quit-btn")!, callback: () => Router.navigate("/settings")},
+    ...canSave ? [{
+      buttonFn: () => document.querySelector<HTMLButtonElement>("#save-results-btn")!, callback: () => save({kind: "profile"}),
+    }] : [],
   ]);
   if (nextTestRecommendation.kind === 'next-test') {
     appContainer.querySelector<HTMLButtonElement>('#save-and-next-test-btn')!.addEventListener('click', () => {
-      void saveResultsAndSetupNextScreen(reactionTimes, {kind: 'next-test-settings', settings: nextTestRecommendation.settings});
+      void save({kind: 'next-test-settings', settings: nextTestRecommendation.settings});
     });
   }
    let destroyChart = () => {};
@@ -442,8 +448,8 @@ function feedbackExposureStatsHtml(trialResults: readonly TrialResult[], setting
     </div>`;
 }
 
-function errorBreakdownStatsHtml(multiHandStats: MultiHandReactionTimeStats, showHandBreakdown: boolean): string {
-  return OUTCOME_BREAKDOWN.map((outcome) => {
+function errorAndRejectionStatsHtml(multiHandStats: MultiHandReactionTimeStats, showHandBreakdown: boolean): string {
+  return ERRORS_AND_CORRECT_REJECTIONS.map((outcome) => {
     const leftCount = multiHandStats.left.outcomeCountsByOutcome[outcome];
     const rightCount = multiHandStats.right.outcomeCountsByOutcome[outcome];
     // Correct rejection records NONE/NONE, so assigning it to either hand would fabricate data.
@@ -497,6 +503,21 @@ function handBreakdownDescHtmlForStats(
 
 function getTrialOutcomeLocalizationKey(outcome: keyof ReactionTimeStats["outcomeCountsByOutcome"]): string {
   return `trialOutcome${outcome}`;
+}
+
+// Both buttons save the same test. Ignore extra clicks until the database
+// finishes so a double click cannot create two records for one session.
+function createTestSaveHandler(reactionTimes: Map<number, TrialResult>) {
+  let saving = false;
+  return async (destination: SaveDestination) => {
+    if (saving) return;
+    saving = true;
+    try {
+      await saveResultsAndSetupNextScreen(reactionTimes, destination);
+    } finally {
+      saving = false;
+    }
+  };
 }
 
 async function saveResultsAndSetupNextScreen(
@@ -554,13 +575,13 @@ async function saveResultsAndSetupNextScreen(
 }
 
 
-function footerHtml(recommendation: NextTestRecommendation): string {
+function footerHtml(recommendation: NextTestRecommendation, canSave: boolean): string {
   return `
     <footer id="results-screen-footer" class="navbar bg-base-100 px-4 py-2 border-t border-base-300">
       <div class="flex-1"></div>
       <div class="flex space-x-2">
         <button id="dont-save-and-quit-btn" class="btn btn-outline btn-error" data-localize="dontSaveAndQuit"></button>
-        <button id="save-results-btn" class="btn btn-success" data-localize="saveResults"></button>
+        ${canSave ? '<button id="save-results-btn" class="btn btn-success" data-localize="saveResults"></button>' : ''}
         ${recommendation.kind === 'next-test' ? `<button id="save-and-next-test-btn" class="btn btn-success"><span data-localize="saveAndNextTest"></span>: <span data-localize="${recommendation.settings.testType === 'crt1-3' ? 'testTypeRV13Short' : 'testTypeRV23Short'}"></span></button>` : ''}
       </div>
     </footer>

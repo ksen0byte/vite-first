@@ -1,5 +1,7 @@
+import {blockSize, failedBlock, rhythmBlocks, rhythmDelay} from "../domain/forced-rhythm.ts";
+import {showBlockBreak} from "../components/rhythm-results.ts";
 // test-screen.ts
-import {AppContext, DebugMode, HandAction, TrialOutcome, TrialResult, isFeedback, isFeedbackStrength} from "../config/domain.ts";
+import {AppContext, ForcedRhythmSettings, DebugMode, HandAction, TrialOutcome, TrialResult, isFeedback, isFeedbackStrength, isForcedRhythm, isOptimal, type RhythmTrial} from "../config/domain.ts";
 import {localize, updateLanguageUI} from "../localization/localization.ts";
 import {logWithTime} from "../util/util.ts";
 import {BrowserScheduler, Scheduler} from "../util/scheduleTimeout.ts";
@@ -64,12 +66,14 @@ export class TestScreen {
   // spam prevention
   private readonly spamPreventionConfig = {clickAllowedFromMs: 100, maxInputsPerStimulus: 3};
   private spamInputCount: number = 0;
+  private speed = 0;
+  private blockStart = 0;
   private feedbackExposure: number;
   /** Exposure (ms) in force for the currently shown stimulus; recorded on its trial. */
   private currentTrialExposureMs: number | undefined;
   /** Scheduler timestamp of runTest(): anchor for the strength-submode deadline. */
   private testStartedAtMs: number = 0;
-  /** True between stimulus expiry and the late-answer window close (feedback only). */
+  /** True between stimulus expiry and the late-answer window close. */
   private stimulusExpired: boolean = false;
   /** Trial indexes whose current record is provisional (may be replaced by one late answer). */
   private readonly provisionalTrials = new Set<number>();
@@ -90,7 +94,7 @@ export class TestScreen {
    * Set up the Test Screen UI and initialize all logic (countdown, timers, events).
    */
   public setupScreen(): void {
-    if (!features.feedbackModes && isFeedback(this.appContext.testSettings)) {
+    if (!features.feedbackModes && !isOptimal(this.appContext.testSettings)) {
       Router.navigate('/settings');
       return;
     }
@@ -228,6 +232,8 @@ export class TestScreen {
     this.timerManager?.stopAndReset();
     this.scheduler.cancelAll();
     this.reactionTimes.clear();
+    this.blockStart = 0;
+    this.speed = isForcedRhythm(this.appContext.testSettings) ? this.appContext.testSettings.initialSpeed : 0;
     this.pendingKeyUps.clear();
     const ts = this.appContext.testSettings;
     this.feedbackExposure = isFeedback(ts) ? ts.feedback.initialExposure : ts.exposureTime;
@@ -291,50 +297,71 @@ export class TestScreen {
   private runTest(): void {
     if (this.isDestroyed) return;
     this.stimulusManager.clearContainer();
-    this.testStartedAtMs = this.scheduler.now();
-    this.scheduleNextStimulus(0);
+    // Preserve the session clock when the countdown starts a subsequent block.
+    if (this.blockStart === 0) this.testStartedAtMs = this.scheduler.now();
+    this.scheduleNextStimulus(this.blockStart);
+  }
+
+  private advanceRhythm(settings: ForcedRhythmSettings, nextTrialIndex: number): void {
+    const completedTrials = nextTrialIndex - this.blockStart;
+    if (completedTrials < blockSize(settings, this.speed)) {
+      // The response window already included the delay.
+      this.transitionTo(toDelayed(nextTrialIndex, 0));
+      this.showStimulus(nextTrialIndex);
+    } else {
+      this.evaluateCompletedBlock(settings, nextTrialIndex);
+    }
+  }
+
+  private evaluateCompletedBlock(settings: ForcedRhythmSettings, nextTrialIndex: number): void {
+    const blocks = rhythmBlocks([...this.reactionTimes.values()]);
+    if (settings.training || failedBlock(blocks[blocks.length - 1])) {
+      this.onTestComplete();
+    } else {
+      this.transitionTo({_tag: "BetweenBlocks"});
+      const nextSpeed = this.speed + settings.acceleration;
+      showBlockBreak(this.stimulusContainer, blocks, settings.exposureTime, nextSpeed, {
+        abort: () => this.handleHome(),
+        resume: () => {
+          this.speed = nextSpeed;
+          this.blockStart = nextTrialIndex;
+          this.stimuliCounter.reset();
+          this.startTest();
+        },
+      });
+    }
   }
 
   private scheduleNextStimulus(index: number): void {
-    const ts = this.appContext.testSettings;
-
-    // Strength submode: stop at the first trial boundary past the configured duration.
-    if (isFeedbackStrength(ts)
-      && (this.scheduler.now() - this.testStartedAtMs) >= ts.feedback.duration * 1000) {
+    const settings = this.appContext.testSettings;
+    if (isForcedRhythm(settings)) {
+      this.advanceRhythm(settings, index);
+    } else if (isFeedbackStrength(settings)
+      ? this.scheduler.now() - this.testStartedAtMs >= settings.feedback.duration * 1000
+      : index >= settings.stimulusCount) {
       this.onTestComplete();
-      return;
+    } else {
+      // Feedback includes the pause in each response window after the first trial.
+      const delay = isFeedback(settings)
+        ? (index === 0 ? settings.feedback.pause : 0)
+        : getNextDelay(settings, index);
+      this.transitionTo(toDelayed(index, delay));
+      this.scheduler.schedule(() => this.showStimulus(index), delay);
     }
-
-    const totalStimuli = isFeedbackStrength(ts) ? Number.POSITIVE_INFINITY : ts.stimulusCount;
-    if (index >= totalStimuli) {
-      this.onTestComplete();
-      return;
-    }
-
-    const delay = isFeedback(ts)
-      ? (index === 0 ? ts.feedback.pause : 0)
-      : getNextDelay(ts, index);
-    // In feedback mode the late-answer window doubles as the inter-stimulus
-    // pause, so after the first trial no extra Delayed phase is inserted.
-    this.transitionTo(toDelayed(index, delay));
-
-    this.scheduler.schedule(() => {
-      this.showStimulus(index);
-    }, delay);
   }
 
   private showStimulus(index: number): void {
     if (this.isDestroyed) return;
     if (this.state._tag !== 'Delayed' || this.state.stimulusIndex !== index) return;
     const ts = this.appContext.testSettings;
-    this.stimuliCounter.set(index + 1);
+    this.stimuliCounter.set(index - this.blockStart + 1);
     const stimulus: Stimulus = this.stimulusManager.showStimulus(index);
     this.timerManager.restart();
     // In feedback mode the pause doubles as the late-answer window, so the
     // exposure in force here may differ from the previous trial's.
     this.currentTrialExposureMs = isFeedback(ts)
       ? this.feedbackExposure
-      : undefined;
+      : isForcedRhythm(ts) ? ts.exposureTime : undefined;
     const onsetTime = this.scheduler.now();
     this.transitionTo(toShowingStimulus(index, onsetTime, stimulus));
     // False starts already have a record, but their eventual onset is still observed.
@@ -353,18 +380,21 @@ export class TestScreen {
       this.onStimulusTimeout(index);
     }, exposure);
 
-    if (isFeedback(ts)) {
+    // The blank interval begins when the stimulus disappears. Keep accepting
+    // responses for this trial until that interval ends.
+    if (!isOptimal(ts)) {
+      const pause = isFeedback(ts) ? ts.feedback.pause : rhythmDelay(this.speed);
       this.scheduler.schedule(() => {
-        this.onFeedbackWindowClosed(index);
-      }, exposure + ts.feedback.pause);
+        this.onWindowClosed(index);
+      }, exposure + pause);
     }
   }
 
   private onStimulusTimeout(index: number): void {
     if (this.isDestroyed) return;
     if (this.state._tag !== 'ShowingStimulus' || this.state.stimulusIndex !== index) return;
-    if (isFeedback(this.appContext.testSettings)) {
-      this.onFeedbackExpiry(index);
+    if (!isOptimal(this.appContext.testSettings)) {
+      this.onExposureExpiry(index);
       return;
     }
 
@@ -383,10 +413,10 @@ export class TestScreen {
   }
 
   /**
-   * Feedback mode: the stimulus visually expires but the trial stays open for
+   * Feedback and forced rhythm: the stimulus visually expires but the trial stays open for
    * one pause-length window so late answers can still be attributed to it.
    */
-  private onFeedbackExpiry(index: number): void {
+  private onExposureExpiry(index: number): void {
     if (this.state._tag !== 'ShowingStimulus' || this.state.stimulusIndex !== index) return;
 
     // Visual expiry: the stimulus disappears, but the trial stays open for one
@@ -412,10 +442,10 @@ export class TestScreen {
   }
 
   /**
-   * Feedback mode: end of the late-answer window. Applies adaptation exactly
+   * End of the late-answer window. Applies feedback adaptation exactly
    * once per trial, then continues to the next stimulus.
    */
-  private onFeedbackWindowClosed(index: number): void {
+  private onWindowClosed(index: number): void {
     if (this.isDestroyed) return;
     if (this.state._tag !== 'ShowingStimulus' || this.state.stimulusIndex !== index) return;
     this.updateFeedbackExposure(index);
@@ -446,7 +476,7 @@ export class TestScreen {
 
   private handleUserInput(actualAction: HandAction, inputCode: string): void {
     // 1. Immediate Guard: Exit if state is invalid
-    const invalidStates = ['SpamDetected', 'Finished', 'CountingDown'];
+    const invalidStates = ['SpamDetected', 'Finished', 'CountingDown', 'BetweenBlocks'];
     if (invalidStates.includes(this.state._tag)) return;
 
     // 2. Spam Prevention: Isolated logic
@@ -463,12 +493,10 @@ export class TestScreen {
 
     if (this.state._tag !== 'ShowingStimulus') return;
 
-    const isFeedbackSession = isFeedback(this.appContext.testSettings);
-
-    // 3a. Feedback late-answer window: stimulus already expired, but presses
+    // 3a. Late-answer window: stimulus already expired, but presses
     // still count as answers to THIS trial until the window closes. The true
     // elapsed time is recorded (it is a valid, if slow, reaction).
-    if (isFeedbackSession && this.stimulusExpired) {
+    if (!isOptimal(this.appContext.testSettings) && this.stimulusExpired) {
       if (!this.provisionalTrials.has(this.state.stimulusIndex)) {
         return; // already answered during exposure: further presses are ignored
       }
@@ -541,7 +569,10 @@ export class TestScreen {
       ...(this.currentTrialExposureMs !== undefined ? {exposureMs: this.currentTrialExposureMs} : {}),
     }
 
-    this.reactionTimes.set(this.state.stimulusIndex, trialResult);
+    const recordedTrial = isForcedRhythm(this.appContext.testSettings)
+      ? {...trialResult, rhythmSpeed: this.speed} satisfies RhythmTrial
+      : trialResult;
+    this.reactionTimes.set(this.state.stimulusIndex, recordedTrial);
   }
 
   private onSpamDetected(): void {
