@@ -2,7 +2,7 @@ import {setupHeader} from '../components/header';
 import {setupFooter} from '../components/footer';
 import {localize, updateLanguageUI} from '../localization/localization';
 import {User, TestRecord} from "../db/db";
-import {deleteUserAndTests, getAllUsers, getTestsForUser} from "../db/operations";
+import {deleteUserAndTests, getTestSummaries, TestSummary, getAllUsers, getTestsForUser} from "../db/operations";
 import Router from "../routing/router.ts";
 import {exportDataAsJson, readJsonFile} from "../util/export-utils";
 import {escapeHtml} from "../util/html.ts";
@@ -104,8 +104,43 @@ async function exportUserData(firstName: string, lastName: string): Promise<void
   }
 }
 
+const columns = {
+  name: 'nameLabel',
+  age: 'ageLabel',
+  gender: 'genderLabel',
+  count: 'testCountLabel',
+  latest: 'lastTestLabel',
+} as const;
+type SortColumn = keyof typeof columns;
+type UserRow = {user: User; summary?: TestSummary};
+
+function compareRows(a: UserRow, b: UserRow, column: SortColumn, direction: number, collator: Intl.Collator) {
+  const left = a.user;
+  const right = b.user;
+  switch (column) {
+    case 'name':
+      return direction * collator.compare(left.firstName + ' ' + left.lastName, right.firstName + ' ' + right.lastName);
+    case 'age':
+      return direction * (left.age - right.age);
+    case 'gender':
+      return direction * collator.compare(localize(left.gender), localize(right.gender));
+    case 'count':
+      return direction * ((a.summary?.count ?? 0) - (b.summary?.count ?? 0));
+    case 'latest': {
+      const first = a.summary?.latest;
+      const second = b.summary?.latest;
+      if (first === undefined) return second === undefined ? 0 : 1;
+      if (second === undefined) return -1;
+      return direction * (first - second);
+    }
+  }
+}
+
 export class UsersScreen {
+  private sortColumn: SortColumn = 'latest';
+  private direction = -1;
   private readonly appContainer: HTMLElement;
+  private summaries = new Map<string, TestSummary>();
   private users: User[] = []; // Cached state for users
   private readonly handleContainerClickBound: (event: MouseEvent) => Promise<void>;
 
@@ -130,6 +165,7 @@ export class UsersScreen {
       if (result._tag === 'Failure') {
         throw result.error;
       }
+      this.summaries = await getTestSummaries();
       this.users = result.value;
       this.renderUsers(); // Render users
 
@@ -164,62 +200,95 @@ export class UsersScreen {
   }
 
   /**
-   * Renders all user cards within the screen.
+   * Renders all user rows within the screen.
    */
   private renderUsers() {
-    // Check if the user list container already exists
-    const usersContainer = this.appContainer.querySelector('.users-list');
-
-    if (usersContainer) {
-      // Update only the user list container
-      usersContainer.innerHTML = this.users.map(this.userCardHTML).join('');
-    } else {
-      // Initial render (header, footer, and user list all together)
+    if (!this.appContainer.querySelector('.users-list')) {
       this.appContainer.innerHTML = `
-      <div id="users-screen" class="flex flex-col flex-grow bg-base-200 text-base-content p-4">
-        <div class="users-list flex-1 space-y-4">
-          ${this.users.map(this.userCardHTML).join('')}
-        </div>
-      </div>
-    `;
+        <div id="users-screen" class="flex flex-col flex-grow bg-base-200 text-base-content p-4">
+          <div class="overflow-x-auto rounded-xl border border-base-300 bg-base-100">
+            <table class="table whitespace-nowrap">
+              <thead class="bg-base-200/50 text-base-content/70">
+                <tr>
+                  ${Object.entries(columns).map(([key, label]) => `
+                    <th scope="col" class="${key === 'count' ? 'text-right' : ''}">
+                      <button data-sort="${key}" class="inline-flex cursor-pointer items-center gap-1 py-2 hover:text-base-content">
+                        <span data-localize="${label}"></span><span aria-hidden="true"></span>
+                      </button>
+                    </th>`).join('')}
+                  <th scope="col" class="text-right" data-localize="userActions"></th>
+                </tr>
+              </thead>
+              <tbody class="users-list"></tbody>
+            </table>
+          </div>
+        </div>`;
+      this.appContainer.querySelectorAll<HTMLButtonElement>('[data-sort]').forEach(button => {
+        const column = button.dataset.sort as SortColumn;
+        button.addEventListener('click', () => {
+          if (this.sortColumn === column) this.direction *= -1;
+          else this.direction = column === 'latest' || column === 'count' ? -1 : 1;
+          this.sortColumn = column;
+          this.renderUsers();
+        });
+      });
     }
+
+    this.appContainer.querySelectorAll<HTMLButtonElement>('[data-sort]').forEach(button => {
+      const active = button.dataset.sort === this.sortColumn;
+      const header = button.closest('th')!;
+      if (active) header.setAttribute('aria-sort', this.direction === 1 ? 'ascending' : 'descending');
+      else header.removeAttribute('aria-sort');
+      const icon = button.querySelector('[aria-hidden]')!;
+      icon.textContent = active ? (this.direction === 1 ? '↑' : '↓') : '↕';
+      icon.classList.toggle('opacity-50', !active);
+    });
+    const collator = new Intl.Collator(document.documentElement.lang || undefined, {sensitivity: 'base'});
+    const list = this.appContainer.querySelector('.users-list')!;
+    list.innerHTML = this.users.map(user => ({
+      user,
+      summary: this.summaries.get(user.firstName + '|' + user.lastName)
+    })).sort((a, b) => compareRows(a, b, this.sortColumn, this.direction, collator))
+      .map(({user, summary}) => this.userRowHTML(user, summary)).join('');
+    updateLanguageUI(list);
   }
 
   /**
-   * Generates the HTML for a user card.
+   * Generates the HTML for a user row.
    */
-  private userCardHTML(user: User): string {
+  private userRowHTML(user: User, summary?: TestSummary): string {
+    const latest = summary?.latest;
+    const date = latest === undefined
+      ? summary ? '—' : '<span data-localize="noTestsYet"></span>'
+      : new Date(latest).toLocaleString(undefined, {dateStyle: 'medium', timeStyle: 'short'});
     const {firstName, lastName, gender, age} = user;
     const escapedFirstName = escapeHtml(firstName);
     const escapedLastName = escapeHtml(lastName);
 
     return `
-      <div class="card shadow-md bg-base-100">
-        <div class="card-body">
-          <div class="flex justify-between">
-            <h2 class="card-title">${escapedFirstName} ${escapedLastName}</h2>
-            <div class="flex justify-between gap-x-2">
-                ${features.dataTools ? `<button class="btn btn-sm btn-outline btn-primary export-user-btn" data-first-name="${escapedFirstName}" data-last-name="${escapedLastName}">
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-6"> <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /> </svg>
+      <tr class="hover:bg-base-200/50">
+        <th scope="row" class="font-medium text-base-content">${escapedFirstName} ${escapedLastName}</th>
+        <td>${age ?? '-'}</td>
+        <td data-localize="${gender === 'male' ? 'male' : 'female'}"></td>
+        <td class="text-right tabular-nums">${summary?.count ?? 0}</td>
+        <td class="tabular-nums">${date}</td>
+        <td>
+          <div class="flex justify-end gap-2">
+                ${features.dataTools ? `<button class="btn btn-sm btn-ghost text-base-content/70 export-user-btn" data-first-name="${escapedFirstName}" data-last-name="${escapedLastName}">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-4"> <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /> </svg>
                   <span data-localize="exportData"></span>
                 </button>` : ''}
-                <button class="btn btn-sm btn-outline btn-info view-profile-btn" data-first-name="${escapedFirstName}" data-last-name="${escapedLastName}">
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-6"> <path stroke-linecap="round" stroke-linejoin="round" d="M17.982 18.725A7.488 7.488 0 0 0 12 15.75a7.488 7.488 0 0 0-5.982 2.975m11.963 0a9 9 0 1 0-11.963 0m11.963 0A8.966 8.966 0 0 1 12 21a8.966 8.966 0 0 1-5.982-2.275M15 9.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /> </svg>
+                <button class="btn btn-sm btn-soft btn-primary view-profile-btn" data-first-name="${escapedFirstName}" data-last-name="${escapedLastName}">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-4"> <path stroke-linecap="round" stroke-linejoin="round" d="M17.982 18.725A7.488 7.488 0 0 0 12 15.75a7.488 7.488 0 0 0-5.982 2.975m11.963 0a9 9 0 1 0-11.963 0m11.963 0A8.966 8.966 0 0 1 12 21a8.966 8.966 0 0 1-5.982-2.275M15 9.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /> </svg>
                   <span data-localize="viewProfileButton"></span>
                 </button>
-                <button class="btn btn-sm btn-outline btn-error delete-user-btn" data-first-name="${escapedFirstName}" data-last-name="${escapedLastName}">
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-6"> <path stroke-linecap="round" stroke-linejoin="round" d="m9.75 9.75 4.5 4.5m0-4.5-4.5 4.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /> </svg>
+                <button class="btn btn-sm btn-ghost text-error delete-user-btn" data-first-name="${escapedFirstName}" data-last-name="${escapedLastName}">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-4"> <path stroke-linecap="round" stroke-linejoin="round" d="m9.75 9.75 4.5 4.5m0-4.5-4.5 4.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /> </svg>
                   <span data-localize="deleteButton"></span>
                 </button>
-            </div>
           </div>
-          <div class="space-y-2">
-            <p><strong data-localize="ageLabel"></strong>: ${age ?? '-'}</p>
-            <p class="${gender === "male" ? "" : "hidden"}"><strong data-localize="selectGender"></strong>: <span data-localize="male"></span></p>
-            <p class="${gender === "female" ? "" : "hidden"}"><strong data-localize="selectGender"></strong>: <span data-localize="female"></span></p>
-          </div>
-        </div>
-      </div>
+        </td>
+      </tr>
     `;
   }
 
@@ -276,11 +345,7 @@ export class UsersScreen {
    */
   public addUser(user: User) {
     this.users.push(user); // Update the state
-    const userHtml = this.userCardHTML(user);
-    const usersContainer = this.appContainer.querySelector('.flex-1');
-    if (usersContainer) {
-      usersContainer.insertAdjacentHTML('beforeend', userHtml);
-    }
+    this.renderUsers();
   }
 
   /**
@@ -384,6 +449,7 @@ export class UsersScreen {
         // Refresh UI
         const usersResult = await getAllUsers();
         if (usersResult._tag === 'Success') {
+          this.summaries = await getTestSummaries();
           this.users = usersResult.value;
         }
         this.renderUsers();

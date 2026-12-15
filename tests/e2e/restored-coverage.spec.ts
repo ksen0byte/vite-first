@@ -121,7 +121,7 @@ test('renders imported hostile names as literal text without injected markup', a
   const fileChooser = await fileChooserPromise;
   await fileChooser.setFiles('tests/fixtures/import/malformed/html-bearing-names.json');
 
-  await expect(page.locator('.card-title')).toContainText('<img src=x onerror=alert(1)>');
+  await expect(page.locator('.users-list th')).toContainText('<img src=x onerror=alert(1)>');
   await expect(page.locator('.users-list img')).toHaveCount(0);
   await expect(page.locator('.users-list svg[onload]')).toHaveCount(0);
 });
@@ -134,7 +134,7 @@ test('exports imported user data as a versioned v1 envelope', async ({page}) => 
   await page.locator('#import-data-btn').click();
   const chooser = await chooserPromise;
   await chooser.setFiles('tests/fixtures/import/current-export.json');
-  await expect(page.locator('.card-title')).toContainText('Ada Example');
+  await expect(page.locator('.users-list th')).toContainText('Ada Example');
 
   const downloadPromise = page.waitForEvent('download');
   await page.locator('#export-data-btn').click();

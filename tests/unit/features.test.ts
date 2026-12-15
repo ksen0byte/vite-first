@@ -150,6 +150,24 @@ describe('feature availability in screens', () => {
     expect(container.querySelector('#service-profiles')).not.toBeNull();
   });
 
+  it('sorts by latest test in both directions with untested users last', async () => {
+    const {db} = await import('../../src/db/db.ts');
+    activeDb = db;
+    await db.users.bulkPut(['Ada', 'Ben', 'Cal'].map(firstName => ({...user, firstName})));
+    for (const [name, date] of [['Ben', '2025-01-01'], ['Ada', '2024-01-01'], ['Ben', '2023-01-01']]) {
+      await db.tests.add({userKey: name + '|Example', date, testSettings: mobility, trials: []});
+    }
+    const {UsersScreen} = await import('../../src/screens/user-profiles-screen.ts');
+    const screen = new UsersScreen(container);
+    cleanup = () => screen.destroy();
+    await screen.setupScreen();
+    const names = () => Array.from(container.querySelectorAll('.users-list th'), h => h.textContent);
+    expect(names()).toEqual(['Ben Example', 'Ada Example', 'Cal Example']);
+    expect(container.querySelector('.users-list td:nth-child(4)')?.textContent).toBe('2');
+    container.querySelector<HTMLButtonElement>('[data-sort=latest]')!.click();
+    expect(names()).toEqual(['Ada Example', 'Ben Example', 'Cal Example']);
+  });
+
   it.each([false, true])('uses dataTools=%s for all import/export buttons', async (dataTools) => {
     testFlags.dataTools = dataTools;
     const {db} = await import('../../src/db/db.ts');

@@ -28,7 +28,7 @@ async function openRoute(page: Page, route: string): Promise<void> {
   }, route);
 }
 
-async function importExampleUser(page: Page, mixedProfile = false): Promise<void> {
+async function importExampleUser(page: Page, mixedProfile = false, multipleUsers = false): Promise<void> {
   page.on('dialog', (dialog) => dialog.accept());
   await page.locator('#service-profiles').click();
   await expect(page.locator('#users-screen')).toBeVisible();
@@ -84,9 +84,16 @@ async function importExampleUser(page: Page, mixedProfile = false): Promise<void
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify([{user: {
       firstName: 'Ada', lastName: 'Example', gender: 'female', age: 34,
-    }, tests}])),
+    }, tests}, ...(multipleUsers ? [
+      {user: {firstName: 'Leo', lastName: 'Martin', gender: 'male', age: 28},
+        tests: [{...tests[0], id: 201, userKey: 'Leo|Martin', date: '2026-02-10T14:30:00Z'}]},
+      {user: {firstName: 'Maya', lastName: 'Chen', gender: 'female', age: 42},
+        tests: tests.slice(0, 2).map((test, i) => ({...test, id: 301 + i, userKey: 'Maya|Chen',
+          date: i ? '2025-12-03T09:15:00Z' : '2025-11-10T10:00:00Z'}))},
+      {user: {firstName: 'Ben', lastName: 'Taylor', gender: 'male', age: 31}, tests: []},
+    ] : [])])),
   });
-  await expect(page.locator('.card-title')).toContainText('Ada Example');
+  await expect(page.locator('.users-list th').filter({hasText: 'Ada Example'})).toContainText('Ada Example');
 }
 
 async function fillPersonalData(page: Page): Promise<void> {
@@ -157,9 +164,25 @@ test('spam warning page', async ({page}) => {
 });
 
 test('users page with saved data', async ({page}) => {
-  await importExampleUser(page);
+  await importExampleUser(page, false, true);
+  await expect(page.locator('.users-list th')).toHaveText(['Leo Martin', 'Ada Example', 'Maya Chen', 'Ben Taylor']);
   await expectStandardBackButton(page, '#main-page-btn');
   await expect(page).toHaveScreenshot('users.png', snapshotOptions);
+  const names = page.locator('.users-list th');
+  for (const [column, first, second] of [
+    ['name', 'Ada Example', 'Maya Chen'],
+    ['age', 'Leo Martin', 'Maya Chen'],
+    ['gender', 'Ada Example', 'Ben Taylor'],
+    ['count', 'Ada Example', 'Ben Taylor'],
+    ['latest', 'Leo Martin', 'Maya Chen'],
+  ]) {
+    const button = page.locator(`[data-sort="${column}"]`);
+    await button.click();
+    await expect(names.first()).toHaveText(first);
+    await button.click();
+    await expect(names.first()).toHaveText(second);
+    await expect(page.locator('th[aria-sort]')).toHaveCount(1);
+  }
 });
 
 for (const language of ['en', 'uk'] as const) {
