@@ -56,6 +56,22 @@ export async function getTestsForUser(firstName: string, lastName: string, testM
   }
 }
 
+export type TestSummary = {count: number; latest?: number};
+
+export async function getTestSummaries() {
+  const summaries = new Map<string, TestSummary>();
+  await db.tests.each(({userKey, date}) => {
+    const summary = summaries.get(userKey) ?? {count: 0};
+    summary.count++;
+    const time = Date.parse(date);
+    if (Number.isFinite(time) && (summary.latest === undefined || time > summary.latest)) {
+      summary.latest = time;
+    }
+    summaries.set(userKey, summary);
+  });
+  return summaries;
+}
+
 export async function getAllUsers(): Promise<Result<User[], DbError>> {
   try {
     const users = await db.users.toArray();

@@ -20,9 +20,5 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: 'npm run dev -- --host 127.0.0.1 --port 4173 --strictPort',
-    url: 'http://127.0.0.1:4173/vite-first/',
-    reuseExistingServer: !process.env.CI,
-  },
+  globalSetup: './scripts/playwright-server.ts',
 });
