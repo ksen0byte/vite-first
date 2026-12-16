@@ -52,6 +52,19 @@ async function checkRelease(page) {
   await checkSettings(page, 'initial');
   await page.setViewportSize({width: 1280, height: 720});
   await checkSettings(page, '720p');
+  if (process.argv.includes('--desktop-feedback')) {
+    const protocol = page.locator('#protocol-select');
+    await expect(protocol).toBeVisible();
+    await expect(protocol).toHaveValue('optimal');
+    expect(await protocol.locator('option').evaluateAll(options => options.map(o => o.value)))
+      .toEqual(['optimal', 'feedback']);
+    await protocol.selectOption('feedback');
+    for (const [mode, field] of [['mobility', 'compact-stimulus-count-fb'], ['strength', 'compact-duration']]) {
+      await page.locator('#mode-select').selectOption(mode);
+      await expect(page.locator('#' + field)).toBeVisible();
+      await checkSettings(page, 'feedback-' + mode);
+    }
+  }
   await page.locator('#back-btn').click();
   await page.locator('#service-profiles').click();
   await page.locator('#main-page-btn').click();

@@ -1,7 +1,8 @@
-/** Build configuration: edit these five defaults or the profile overrides. */
+/** Build configuration: edit these defaults or the profile overrides. */
 export const featureDefaults = {
   languageSwitching: true,
   feedbackModes: true,
+  forcedRhythm: true,
   biologicalAge: true,
   advancedAnalysis: true,
   dataTools: true,
@@ -10,10 +11,11 @@ export const featureDefaults = {
 export type FeatureFlags = Readonly<Record<keyof typeof featureDefaults, boolean>>;
 
 export const featureProfiles = {
-  bioage: {biologicalAge: true, feedbackModes: false, advancedAnalysis: false, dataTools: false},
+  bioage: {biologicalAge: true, feedbackModes: false, forcedRhythm: false, advancedAnalysis: false, dataTools: false},
   full: {},
   web: {biologicalAge: false},
-  desktop: {feedbackModes: false, biologicalAge: false, languageSwitching: false},
+  'desktop-feedback': {forcedRhythm: false, biologicalAge: false, languageSwitching: false},
+  desktop: {feedbackModes: false, forcedRhythm: false, biologicalAge: false, languageSwitching: false},
 } satisfies Record<string, Partial<FeatureFlags>>;
 
 export function resolveFeatureProfile(mode: string): FeatureFlags {
@@ -23,13 +25,14 @@ export function resolveFeatureProfile(mode: string): FeatureFlags {
     case 'test':
     case 'web':
       return {...featureDefaults, ...featureProfiles.web};
+    case 'desktop-feedback':
     case 'desktop':
-      return {...featureDefaults, ...featureProfiles.desktop};
+      return {...featureDefaults, ...featureProfiles[mode]};
     case 'bioage':
       return {...featureDefaults, ...featureProfiles.bioage};
     case 'full':
       return {...featureDefaults, ...featureProfiles.full};
     default:
-      throw new Error(`Unknown feature mode "${mode}". Use web, desktop, full, or bioage.`);
+      throw new Error(`Unknown feature mode "${mode}". Use web, desktop, desktop-feedback, full, or bioage.`);
   }
 }

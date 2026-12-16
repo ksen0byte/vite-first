@@ -18,7 +18,12 @@ npm.cmd run test:desktop
 if ($LASTEXITCODE -ne 0) { throw 'Desktop smoke test failed' }
 ```
 
-For a faster build without installers, replace the first command with
+For the Feedback release, run `npm.cmd run desktop:build -- --mode desktop-feedback`
+and then `npm.cmd run test:desktop -- --desktop-feedback`. This also checks
+that the only protocols are Optimal and Feedback and exercises Mobility and
+Strength at 720p.
+
+For a faster standard build without installers, replace the first command with
 `npm.cmd run tauri -- build --no-bundle`. Both builds embed the desktop
 frontend in `src-tauri/target/release/cns-test.exe`. The smoke test launches
 that file directly. No Vite server or separate Chromium download is needed.

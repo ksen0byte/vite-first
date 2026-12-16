@@ -94,7 +94,8 @@ export class TestScreen {
    * Set up the Test Screen UI and initialize all logic (countdown, timers, events).
    */
   public setupScreen(): void {
-    if (!features.feedbackModes && !isOptimal(this.appContext.testSettings)) {
+    if ((isForcedRhythm(this.appContext.testSettings) && !features.forcedRhythm) ||
+        (isFeedback(this.appContext.testSettings) && !features.feedbackModes)) {
       Router.navigate('/settings');
       return;
     }

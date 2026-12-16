@@ -28,19 +28,19 @@ const trial: TrialResult = {
 };
 
 describe('build feature profiles', () => {
-  it('has exactly five flags and enables all of them in full builds', () => {
-    expect(Object.keys(resolveFeatureProfile('full'))).toHaveLength(5);
-    expect(Object.values(resolveFeatureProfile('full'))).toEqual([true, true, true, true, true]);
+  it('has exactly six flags and enables all of them in full builds', () => {
+    expect(Object.keys(resolveFeatureProfile('full'))).toHaveLength(6);
+    expect(Object.values(resolveFeatureProfile('full'))).toEqual([true, true, true, true, true, true]);
   });
 
-  it('disables only feedback and biological age in desktop builds', () => {
-    expect(resolveFeatureProfile('desktop')).toEqual({...featureDefaults, feedbackModes: false, biologicalAge: false, languageSwitching: false});
+  it('keeps desktop protocols limited to optimal by default', () => {
+    expect(resolveFeatureProfile('desktop')).toEqual({...featureDefaults, feedbackModes: false, forcedRhythm: false, biologicalAge: false, languageSwitching: false});
     expect(resolveFeatureProfile('web')).toEqual({...featureDefaults, biologicalAge: false});
   });
 
   it('keeps the standalone calculator enabled without test analysis or data tools', () => {
     expect(resolveFeatureProfile('bioage')).toEqual({
-      ...featureDefaults, biologicalAge: true, feedbackModes: false,
+      ...featureDefaults, biologicalAge: true, feedbackModes: false, forcedRhythm: false,
       advancedAnalysis: false, dataTools: false,
     });
   });
@@ -131,10 +131,31 @@ describe('feature availability in screens', () => {
     expect(context.getContext().testSettings).not.toHaveProperty('feedback');
   });
 
-  it('offers both feedback submodes in a full build', async () => {
+  it('blocks saved Forced Rhythm sessions in desktop-feedback and offers Optimal', async () => {
+    Object.assign(testFlags, resolveFeatureProfile('desktop-feedback'));
+    const {default: context} = await import('../../src/config/AppContextManager.ts');
+    const {default: router} = await import('../../src/routing/router.ts');
+    const navigate = vi.spyOn(router, 'navigate').mockImplementation(() => {});
+    context.setContext({...defaultAppContext, personalData: user, testSettings: {
+      ...defaultAppContext.testSettings, protocolMode: 'forced-rhythm', testType: 'crt2-3',
+      exposureTime: 200, blockDuration: 30, initialSpeed: 30, acceleration: 5, training: false,
+    }});
+    const {TestScreen} = await import('../../src/screens/test-screen.ts');
+    new TestScreen(container).setupScreen();
+    expect(navigate).toHaveBeenCalledWith('/settings');
+    const {setupSettingsScreen} = await import('../../src/screens/settings-screen.ts');
+    setupSettingsScreen(container);
+    expect(container.querySelector<HTMLSelectElement>('#protocol-select')!.value).toBe('optimal');
+    expect(container.querySelector('#compact-exposure-time')).not.toBeNull();
+  });
+
+  it.each(['full', 'desktop-feedback'])('offers both feedback submodes in %s', async profile => {
+    Object.assign(testFlags, resolveFeatureProfile(profile));
     const {setupSettingsScreen} = await import('../../src/screens/settings-screen.ts');
     setupSettingsScreen(container);
     const protocol = container.querySelector<HTMLSelectElement>('#protocol-select')!;
+    expect([...protocol.options].map(option => option.value)).toEqual(profile === 'full'
+      ? ['optimal', 'feedback', 'forced-rhythm'] : ['optimal', 'feedback']);
     protocol.value = 'feedback';
     protocol.dispatchEvent(new Event('change'));
     expect([...container.querySelector<HTMLSelectElement>('#mode-select')!.options].map(option => option.value))
@@ -185,7 +206,7 @@ describe('feature availability in screens', () => {
 
   it('renders reduced results and historical feedback without optional controls', async () => {
     Object.assign(testFlags, {
-      languageSwitching: false, feedbackModes: false, biologicalAge: false,
+      languageSwitching: false, feedbackModes: false, forcedRhythm: false, biologicalAge: false,
       advancedAnalysis: false, dataTools: false,
     });
     const {default: context} = await import('../../src/config/AppContextManager.ts');

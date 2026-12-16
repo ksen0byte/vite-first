@@ -27,6 +27,8 @@ const PREVIEW_STIMULUS_SIZE = 28;
 const PREVIEW_COMBINED_COMPONENT_SIZE = 14;
 const PREVIEW_WORD_SIZE = 8;
 
+const showProtocols = features.feedbackModes || features.forcedRhythm;
+
 type CompactProtocolValue = "optimal" | "feedback" | "forced-rhythm";
 type CompactFeedbackModeValue = "mobility" | "strength";
 type CompactModeValue = "standard" | CompactFeedbackModeValue;
@@ -142,9 +144,9 @@ function compactSettingsScreenHTML(appContext: AppContext): string {
     </div></section>
 
     <section class="card bg-base-100 shadow-sm"><div class="card-body p-4">
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 ${features.feedbackModes ? 'lg:grid-cols-5' : 'lg:grid-cols-3'}">
-        <label ${features.feedbackModes ? '' : 'hidden'} class="${features.feedbackModes ? 'block' : 'hidden'} w-full min-w-0"><span class="mb-1 block text-sm font-medium" data-localize="protocolLabel"></span><select id="protocol-select" class="select select-md select-bordered w-full text-base"><option value="optimal" ${appContext.testSettings.protocolMode === 'optimal' ? 'selected' : ''} data-localize="optimalProtocol"></option>${features.feedbackModes ? `<option value="feedback" ${isFeedback(appContext.testSettings) ? 'selected' : ''} data-localize="feedbackProtocol"></option><option value="forced-rhythm" ${appContext.testSettings.protocolMode === "forced-rhythm" ? "selected" : ""} data-localize="rhythmProtocol"></option>` : ''}</select></label>
-        <label id="mode-select-label" ${features.feedbackModes ? '' : 'hidden'} class="${features.feedbackModes ? 'block' : 'hidden'} w-full min-w-0"><span class="mb-1 block text-sm font-medium" data-localize="regimeLabel"></span><select id="mode-select" class="select select-md select-bordered w-full text-base"></select></label>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 ${showProtocols ? 'lg:grid-cols-5' : 'lg:grid-cols-3'}">
+        <label ${showProtocols ? '' : 'hidden'} class="${showProtocols ? 'block' : 'hidden'} w-full min-w-0"><span class="mb-1 block text-sm font-medium" data-localize="protocolLabel"></span><select id="protocol-select" class="select select-md select-bordered w-full text-base"><option value="optimal" ${appContext.testSettings.protocolMode === 'optimal' ? 'selected' : ''} data-localize="optimalProtocol"></option>${features.feedbackModes ? `<option value="feedback" ${isFeedback(appContext.testSettings) ? 'selected' : ''} data-localize="feedbackProtocol"></option>` : ''}${features.forcedRhythm ? `<option value="forced-rhythm" ${appContext.testSettings.protocolMode === "forced-rhythm" ? "selected" : ""} data-localize="rhythmProtocol"></option>` : ''}</select></label>
+        <label id="mode-select-label" ${showProtocols ? '' : 'hidden'} class="${showProtocols ? 'block' : 'hidden'} w-full min-w-0"><span class="mb-1 block text-sm font-medium" data-localize="regimeLabel"></span><select id="mode-select" class="select select-md select-bordered w-full text-base"></select></label>
         <label id="test-type-select-label" class="block w-full min-w-0"><span class="mb-1 block text-sm font-medium" data-localize="submodeLabel"></span><select id="test-type-select" class="select select-md select-bordered w-full text-base"></select></label>
         <label class="block w-full min-w-0"><span class="mb-1 block text-sm font-medium" data-localize="stimulusTypeLabel"></span><select id="stimulus-select" class="select select-md select-bordered w-full text-base"></select></label>
         <label id="hand-select-label" class="block w-full min-w-0"><span class="mb-1 block text-sm font-medium" data-localize="handLabel"></span><select id="hand-select" class="select select-md select-bordered w-full text-base"></select></label>
@@ -165,7 +167,9 @@ function setupCompactSettings(appContext: AppContext): void {
   const stimulus = document.getElementById("stimulus-select") as HTMLSelectElement;
   const hand = document.getElementById("hand-select") as HTMLSelectElement;
   const handLabel = document.getElementById("hand-select-label") as HTMLElement;
-  const initialProtocol: CompactProtocolValue = !features.feedbackModes ? "optimal" : isFeedback(appContext.testSettings) ? "feedback" : appContext.testSettings.protocolMode;
+  const initialProtocol: CompactProtocolValue = isFeedback(appContext.testSettings)
+    ? (features.feedbackModes ? "feedback" : "optimal")
+    : (features.forcedRhythm ? appContext.testSettings.protocolMode : "optimal");
   const initialFeedbackMode: CompactFeedbackModeValue =
     appContext.testSettings.protocolMode === "feedback-strength" ? "strength" : "mobility";
   const initialHand: Hand = appContext.testSettings.hand ?? "right";
@@ -197,7 +201,7 @@ function setupCompactSettings(appContext: AppContext): void {
     const isCrt23 = currentState.testType === "crt2-3";
     fill(mode, modeOptions(currentState), currentMode);
     const rhythm = currentState.protocol === "forced-rhythm";
-    document.getElementById("mode-select-label")?.classList.toggle("hidden", rhythm || !features.feedbackModes);
+    document.getElementById("mode-select-label")?.classList.toggle("hidden", rhythm || !showProtocols);
     document.getElementById("test-type-select-label")?.classList.toggle("hidden", rhythm);
     fill(testType, currentState.protocol !== "optimal" ? [
       {value: "crt2-3", key: "testTypeRV23Short"},
@@ -238,14 +242,14 @@ function setupCompactSettings(appContext: AppContext): void {
     refresh(state);
   };
   protocol.addEventListener("change", () => {
-    const nextProtocol = features.feedbackModes ? protocol.value as CompactProtocolValue : 'optimal';
+    const nextProtocol = showProtocols ? protocol.value as CompactProtocolValue : 'optimal';
     state = nextProtocol === "optimal"
       ? {...state, protocol: "optimal"}
       : {...state, protocol: nextProtocol, testType: "crt2-3"};
     refreshFields();
   });
   mode.addEventListener("change", () => {
-    const nextMode = features.feedbackModes ? mode.value as CompactModeValue : 'standard';
+    const nextMode = showProtocols ? mode.value as CompactModeValue : 'standard';
     state = nextMode === "standard"
       ? {...state, protocol: "optimal"}
       : {...state, protocol: "feedback", feedbackMode: nextMode};
@@ -545,7 +549,7 @@ function compactStartButtonCallback(): void {
     return;
   }
   const current = AppContextManager.getContext();
-  const protocolMode = features.feedbackModes ? (document.getElementById("protocol-select") as HTMLSelectElement).value : 'optimal';
+  const protocolMode = showProtocols ? (document.getElementById("protocol-select") as HTMLSelectElement).value : 'optimal';
   const feedbackSubmode = (document.getElementById("mode-select") as HTMLSelectElement).value;
   const testType = (document.getElementById("test-type-select") as HTMLSelectElement).value as TestType;
   const testMode = (document.getElementById("stimulus-select") as HTMLSelectElement).value as TestMode;
