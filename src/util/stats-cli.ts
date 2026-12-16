@@ -13,7 +13,7 @@ import path from "node:path";
 import {parseImportedJson} from "./import-json";
 import { TrialResult, isFeedback } from "../config/domain";
 
-import { ReactionTimeStats } from "../stats/ReactionTimeStats.node";
+import { ReactionTimeStats } from "../stats/ReactionTimeStats.node.ts";
 
 // --------- Types for output rows ----------
 type CsvRow = {

@@ -5,17 +5,17 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "npm run check:types && vite build",
     "preview": "vite preview",
     "dev:desktop": "vite --mode desktop --base / --port 1420 --strictPort",
-    "build:desktop": "tsc && vite build --mode desktop --base / --outDir dist-desktop",
+    "build:desktop": "npm run check:types && vite build --mode desktop --base / --outDir dist-desktop",
     "tauri": "tauri",
     "desktop:dev": "tsx scripts/desktop.ts dev",
     "desktop:build": "tsx scripts/desktop.ts build",
     "test:desktop": "node scripts/test-desktop.mjs",
     "stats": "tsx src/util/stats-cli.ts",
     "lint": "eslint src",
-    "check:types": "tsc --noEmit",
+    "check:types": "node node_modules/typescript7/bin/tsc --noEmit",
     "test": "vitest run",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml -p cns-licensing",
     "test:watch": "vitest",
@@ -31,7 +31,8 @@
     "@tailwindcss/postcss": "^4.3.3",
     "@tauri-apps/cli": "^2.12.2",
     "@types/katex": "^0.16.8",
-    "@vitest/coverage-v8": "^4.1.12",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "daisyui": "^5.7.14",
     "eslint": "^10.8.0",
     "fake-indexeddb": "^6.2.5",
@@ -42,10 +43,11 @@
     "sass": "^1.102.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.23.1",
-    "typescript": "~5.6.2",
+    "typescript": "~6.0.3",
     "typescript-eslint": "^8.65.0",
+    "typescript7": "npm:typescript@~7.0.2",
     "vite": "^8.2.0",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.3",
@@ -53,7 +55,7 @@
     "chart.js": "^4.5.1",
     "dexie": "^4.4.4",
     "katex": "^0.18.1",
-    "simple-statistics": "^7.9.3"
+    "simple-statistics": "^8.0.0"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,

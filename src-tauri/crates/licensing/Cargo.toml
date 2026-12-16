@@ -10,7 +10,7 @@ description = "Pure offline licensing domain: installation identity, wire format
 issuer = []
 
 [dependencies]
-ed25519-dalek = "2"
+ed25519-dalek = "3"
 sha2 = "0.10"
 base64 = "0.22"
 serde = { version = "1", features = ["derive"] }
