@@ -32,7 +32,7 @@ export const failedBlock = (block: RhythmBlock) =>
   (block.errors / block.count) * 100 >= RHYTHM_FAILURE_PERCENT;
 
 export const mobilitySpeed = (blocks: readonly RhythmBlock[]) =>
-  blocks.filter(block => !failedBlock(block)).at(-1)?.speed;
+  blocks.filter(block => !failedBlock(block)).pop()?.speed;
 
 export function rhythmBlocks(trials: readonly TrialResult[]): RhythmBlock[] {
   if (!trials.every(isRhythmTrial)) throw new Error("Missing rhythm speed");

@@ -2,7 +2,9 @@
 
 Run these commands in PowerShell from the repository root on an interactive
 Windows desktop. Use Node.js compatible with Vite 8, npm, Rust/Cargo, the
-Visual Studio C++ build tools, Windows SDK and WebView2 Runtime. Install the
+Visual Studio C++ build tools, Windows SDK and WebView2 Runtime. Use rustup
+so Cargo picks up the project's [Rust toolchain](../rust-toolchain.toml).
+The first build may download it. Install the
 project dependencies with `npm.cmd ci` on a fresh checkout. The dashboard
 must be accessible through normal [desktop activation](DESKTOP_LICENSING.md).
 

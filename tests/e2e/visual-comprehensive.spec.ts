@@ -50,6 +50,11 @@ test('settings matrix: every protocol, regime, submode and stimulus combination 
             const snapshotName = `matrix-${protocol}-${regime}-${testType}-${stimulus}.png`;
             await expect(page).toHaveScreenshot(snapshotName, {fullPage: true});
             await page.screenshot({path: testInfo.outputPath(snapshotName), fullPage: true});
+            const main = page.locator('#main');
+            await main.evaluate(el => { el.scrollTop = el.scrollHeight; });
+            await expect(page.locator('#compact-instruction')).toBeInViewport({ratio: 1});
+            await expect(page.locator('#start-test-btn')).toBeInViewport({ratio: 1});
+            await main.evaluate(el => { el.scrollTop = 0; });
             screenshotIndex++;
           }
         }
