@@ -2,6 +2,17 @@ import {describe, expect, it} from 'vitest';
 import {desktopArgs} from '../../scripts/desktop.ts';
 
 describe('desktop mode forwarding', () => {
+  it.each(['desktop-optimal', 'desktop-feedback', 'desktop-full'])('uses the release tag for %s', mode => {
+    const args = ['--mode', mode];
+    expect(JSON.parse(desktopArgs('build', args, 'v1.12.3')[2]).version).toBe('1.12.3');
+    expect(JSON.parse(desktopArgs('build', args, '')[2]).version).toBeUndefined();
+  });
+
+  it.each(['v1', 'v1.2.3-beta', 'v01.2.3', 'v256.0.0', 'v1.256.0', 'v1.0.65536'])(
+    'rejects invalid installer tag %s', tag => {
+      expect(() => desktopArgs('build', [], tag)).toThrow('Windows installer tag');
+    });
+
   it.each(['build', 'dev'])('defaults %s to desktop-optimal mode', (command) => {
     const [action, configFlag, config] = desktopArgs(command, []);
     expect(action).toBe(command);

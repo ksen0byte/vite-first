@@ -11,6 +11,14 @@ must be accessible through normal [desktop activation](DESKTOP_LICENSING.md).
 
 ## Build and test
 
+Local builds and manual runs on branches use the CNS Test version in
+`src-tauri/tauri.conf.json`. Keep the application version in
+`src-tauri/Cargo.toml` in sync. On a version tag such as `v0.2.1`, GitHub
+Actions passes `CNS_RELEASE_TAG` to all three desktop builds. Tauri uses
+`0.2.1` for the application and installers. Use numeric `vMAJOR.MINOR.PATCH`
+tags within the Windows Installer limits of 255, 255 and 65535 respectively.
+BioAge keeps its own version in `src-tauri/tauri.bioage.conf.json`.
+
 ```powershell
 npm.cmd run desktop:build
 if ($LASTEXITCODE -ne 0) { throw 'Desktop build failed' }

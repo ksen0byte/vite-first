@@ -1,5 +1,6 @@
 {
   "productName": "BioAge",
+  "version": "0.1.0",
   "mainBinaryName": "bioage",
   "identifier": "com.cnstest.bioage",
   "app": {
