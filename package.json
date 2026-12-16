@@ -12,6 +12,7 @@
     "tauri": "tauri",
     "desktop:dev": "tsx scripts/desktop.ts dev",
     "desktop:build": "tsx scripts/desktop.ts build",
+    "test:desktop": "node scripts/test-desktop.mjs",
     "stats": "tsx src/util/stats-cli.ts",
     "lint": "eslint src",
     "check:types": "tsc --noEmit",
