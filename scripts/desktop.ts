@@ -7,10 +7,10 @@ import {pathToFileURL} from 'node:url';
 export function desktopArgs(command: string, args: string[]): string[] {
   if (command !== 'build' && command !== 'dev') throw new Error('Expected build or dev');
   if (args.length !== 0 && (args.length !== 2 || args[0] !== '--mode')) {
-    throw new Error('Use --mode <web|desktop|desktop-feedback|full|bioage>. In PowerShell: npm.cmd run desktop:build -- --mode full');
+    throw new Error('Use --mode <web|desktop-optimal|desktop-feedback|desktop-full|full|bioage>. In PowerShell: npm.cmd run desktop:build -- --mode desktop-full');
   }
-  const mode = args[1] ?? 'desktop';
-  if (!['web', 'desktop', 'desktop-feedback', 'full', 'bioage'].includes(mode)) throw new Error('Mode must be web, desktop, desktop-feedback, full, or bioage');
+  const mode = args[1] ?? 'desktop-optimal';
+  if (!['web', 'desktop-optimal', 'desktop-feedback', 'desktop-full', 'full', 'bioage'].includes(mode)) throw new Error('Mode must be web, desktop-optimal, desktop-feedback, desktop-full, full, or bioage');
 
   const hook = command === 'build'
     ? {beforeBuildCommand: `npm run build -- --base / --outDir dist-desktop --mode ${mode}`}

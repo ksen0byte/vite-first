@@ -23,7 +23,7 @@ and then `npm.cmd run test:desktop -- --desktop-feedback`. This also checks
 that the only protocols are Optimal and Feedback and exercises Mobility and
 Strength at 720p.
 
-For a faster standard build without installers, replace the first command with
+For a faster Desktop Optimal build without installers, replace the first command with
 `npm.cmd run tauri -- build --no-bundle`. Both builds embed the desktop
 frontend in `src-tauri/target/release/cns-test.exe`. The smoke test launches
 that file directly. No Vite server or separate Chromium download is needed.
@@ -55,7 +55,7 @@ separate checks.
 
 ## Troubleshooting
 
-- **Missing executable or asset mismatch** — rebuild the standard desktop
+- **Missing executable or asset mismatch** — rebuild the Desktop Optimal
   profile and check that Cargo uses the default target directory.
 - **Dashboard unavailable** — open the executable normally to check activation.
   Keep license files and existing WebView2 data intact.

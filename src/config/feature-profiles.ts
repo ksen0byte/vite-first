@@ -15,7 +15,8 @@ export const featureProfiles = {
   full: {},
   web: {biologicalAge: false},
   'desktop-feedback': {forcedRhythm: false, biologicalAge: false, languageSwitching: false},
-  desktop: {feedbackModes: false, forcedRhythm: false, biologicalAge: false, languageSwitching: false},
+  'desktop-full': {},
+  'desktop-optimal': {feedbackModes: false, forcedRhythm: false, biologicalAge: false, languageSwitching: false},
 } satisfies Record<string, Partial<FeatureFlags>>;
 
 export function resolveFeatureProfile(mode: string): FeatureFlags {
@@ -25,14 +26,15 @@ export function resolveFeatureProfile(mode: string): FeatureFlags {
     case 'test':
     case 'web':
       return {...featureDefaults, ...featureProfiles.web};
+    case 'desktop-full':
     case 'desktop-feedback':
-    case 'desktop':
+    case 'desktop-optimal':
       return {...featureDefaults, ...featureProfiles[mode]};
     case 'bioage':
       return {...featureDefaults, ...featureProfiles.bioage};
     case 'full':
       return {...featureDefaults, ...featureProfiles.full};
     default:
-      throw new Error(`Unknown feature mode "${mode}". Use web, desktop, desktop-feedback, full, or bioage.`);
+      throw new Error(`Unknown feature mode "${mode}". Use web, desktop-optimal, desktop-feedback, desktop-full, full, or bioage.`);
   }
 }

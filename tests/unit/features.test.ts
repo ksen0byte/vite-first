@@ -29,12 +29,13 @@ const trial: TrialResult = {
 
 describe('build feature profiles', () => {
   it('has exactly six flags and enables all of them in full builds', () => {
+    expect(resolveFeatureProfile('desktop-full')).toEqual(featureDefaults);
     expect(Object.keys(resolveFeatureProfile('full'))).toHaveLength(6);
     expect(Object.values(resolveFeatureProfile('full'))).toEqual([true, true, true, true, true, true]);
   });
 
   it('keeps desktop protocols limited to optimal by default', () => {
-    expect(resolveFeatureProfile('desktop')).toEqual({...featureDefaults, feedbackModes: false, forcedRhythm: false, biologicalAge: false, languageSwitching: false});
+    expect(resolveFeatureProfile('desktop-optimal')).toEqual({...featureDefaults, feedbackModes: false, forcedRhythm: false, biologicalAge: false, languageSwitching: false});
     expect(resolveFeatureProfile('web')).toEqual({...featureDefaults, biologicalAge: false});
   });
 
@@ -100,7 +101,7 @@ describe('feature availability in screens', () => {
   });
 
   it.each([mobility, strength])('offers optimal settings when $protocolMode is disabled and blocks direct test start', async (testSettings) => {
-    Object.assign(testFlags, resolveFeatureProfile('desktop'));
+    Object.assign(testFlags, resolveFeatureProfile('desktop-optimal'));
     const {default: context} = await import('../../src/config/AppContextManager.ts');
     const {default: router} = await import('../../src/routing/router.ts');
     const navigate = vi.spyOn(router, 'navigate').mockImplementation(() => {});
@@ -149,12 +150,12 @@ describe('feature availability in screens', () => {
     expect(container.querySelector('#compact-exposure-time')).not.toBeNull();
   });
 
-  it.each(['full', 'desktop-feedback'])('offers both feedback submodes in %s', async profile => {
+  it.each(['full', 'desktop-full', 'desktop-feedback'])('offers both feedback submodes in %s', async profile => {
     Object.assign(testFlags, resolveFeatureProfile(profile));
     const {setupSettingsScreen} = await import('../../src/screens/settings-screen.ts');
     setupSettingsScreen(container);
     const protocol = container.querySelector<HTMLSelectElement>('#protocol-select')!;
-    expect([...protocol.options].map(option => option.value)).toEqual(profile === 'full'
+    expect([...protocol.options].map(option => option.value)).toEqual(profile !== 'desktop-feedback'
       ? ['optimal', 'feedback', 'forced-rhythm'] : ['optimal', 'feedback']);
     protocol.value = 'feedback';
     protocol.dispatchEvent(new Event('change'));
