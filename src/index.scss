@@ -3,6 +3,28 @@
   themes: light --default, dark --prefersdark, cupcake, bumblebee, emerald, corporate, retro, valentine, halloween, garden, forest, 'aqua', lofi, pastel, dracula, business, night, coffee, winter, dim, sunset, abyss;
 }
 
+@media screen {
+  #app:has(> footer) {
+    height: 100dvh;
+    min-height: 0;
+
+    > header, > footer {
+      flex-shrink: 0;
+    }
+
+    > :is(main, div):not([hidden]) {
+      flex: 1 1 0%;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    > footer, > footer > .flex {
+      flex-wrap: wrap;
+      row-gap: 0.5rem;
+    }
+  }
+}
+
 #main .noUi-target {
   appearance: none;
   -webkit-appearance: none;

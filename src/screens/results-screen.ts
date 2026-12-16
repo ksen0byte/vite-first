@@ -78,7 +78,7 @@ export function setupResultsScreen(
 
   // Render
   appContainer.innerHTML = `
-    <div id="results-screen" class="flex flex-col flex-1 min-h-0 lg:h-[calc(100vh-8rem)] lg:max-h-[calc(100vh-8rem)] p-3 sm:p-4 space-y-2 sm:space-y-3 overflow-y-auto ${isRhythmSession ? "" : "lg:overflow-hidden"}">
+    <div id="results-screen" class="flex flex-col flex-1 min-h-0 p-3 sm:p-4 space-y-2 sm:space-y-3">
       <!-- Title & Info -->
       <div class="flex items-center justify-between mb-1 flex-wrap gap-2">
         <h2 class="text-xl sm:text-2xl font-bold" data-localize="testResultsTitle">Test Results</h2>

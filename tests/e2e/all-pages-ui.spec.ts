@@ -3,7 +3,8 @@ import {expect, test, type Page} from '@playwright/test';
 // Keep native scrollbars visible in desktop screenshots, including the block table.
 const scrollTest = test.extend({launchOptions: {ignoreDefaultArgs: ['--hide-scrollbars']}});
 
-const snapshotOptions = {fullPage: true, animations: 'disabled' as const};
+const cardOptions = {animations: 'disabled' as const};
+const snapshotOptions = {fullPage: true, ...cardOptions};
 const reactionSamples = [242, 251, 259, 266, 274, 281, 287, 294, 302, 309, 317, 328];
 
 test.beforeEach(async ({page}) => {
@@ -205,8 +206,16 @@ for (const language of ['en', 'uk'] as const) {
     await expect(page.locator('#user-profile-screen')).not.toContainText(/🔴|🔤|🎨|🔀/);
     await expect(page.locator('#user-profile-screen [data-localize-tip="cpiBaselineHelp"]')).toHaveCount(0);
     await expect(page.locator('#cpi-summary-card [data-localize="cpiFormulaHint"]')).toHaveCount(0);
-    await expect(page.locator('#cpi-summary-card')).toHaveScreenshot(`cpi-summary-mixed-${language}.png`, {animations: 'disabled'});
+    await expect(page.locator('#cpi-summary-card')).toHaveScreenshot(`cpi-summary-mixed-${language}.png`, cardOptions);
     await expectStandardBackButton(page, '#users-page-btn');
+    const profile = page.locator('#user-profile-screen');
+    await expect(page.locator('#users-page-btn')).toBeInViewport({ratio: 1});
+    await profile.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    expect(await profile.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    await expect(profile.locator('canvas').last()).toBeInViewport();
+    await expect(page.locator('#users-page-btn')).toBeInViewport({ratio: 1});
+    await expect(page).toHaveScreenshot(`user-profile-bottom-${language}.png`, snapshotOptions);
+    await profile.evaluate(el => { el.scrollTop = 0; });
     await expect(page).toHaveScreenshot(
       language === 'en' ? 'user-profile.png' : 'user-profile-uk.png',
       snapshotOptions,
@@ -254,7 +263,7 @@ test('CPI table matches baselines and selections independently for all four mode
   await expect(page.locator('.cpi-card-value[data-test-id="2"]')).toContainText('50.00');
   await page.locator('#cpi-shapes-pzmr-select').selectOption('1');
   await expect(table.locator('[data-cpi-mode="shapes"] td').last()).toContainText('100.00');
-  await expect(page.locator('#cpi-summary-card')).toHaveScreenshot('cpi-summary-modes.png', {animations: 'disabled'});
+  await expect(page.locator('#cpi-summary-card')).toHaveScreenshot('cpi-summary-modes.png', cardOptions);
   const dimensions = () => table.locator('tbody tr:first-child > *').evaluateAll(
     (cells) => cells.map((cell) => ({width: cell.getBoundingClientRect().width, height: cell.getBoundingClientRect().height})),
   );
@@ -273,7 +282,7 @@ test('CPI table matches baselines and selections independently for all four mode
   }
   expect(await dimensions()).toEqual(before);
   await expect(table.locator('[data-cpi-mode="shapes"] td').last()).toContainText('50.00');
-  await expect(page.locator('#cpi-summary-card')).toHaveScreenshot('cpi-summary-modes-uk.png', {animations: 'disabled'});
+  await expect(page.locator('#cpi-summary-card')).toHaveScreenshot('cpi-summary-modes-uk.png', cardOptions);
   await page.locator('#language-toggle').check();
   await expect(page.locator('#cpi-shapes-pzmr-select option').first()).toContainText('Latest (Auto)');
   await expect(page.locator('#cpi-shapes-pzmr-select')).toHaveValue('99');
