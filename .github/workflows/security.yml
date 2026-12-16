@@ -1,0 +1,52 @@
+name: Dependency audits
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm audit --include=dev --audit-level=low
+
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo install cargo-audit --locked --version 0.23.0
+      - name: Audit the Rust workspace
+        run: |
+          # RustSec lists stable Rust as a workaround for the nightly-only
+          # AVX-512 backend in 4.1.3. Reassess if the version or compiler changes.
+          # https://rustsec.org/advisories/RUSTSEC-2026-0620.html
+          python3 - <<'PY'
+          import subprocess
+          import tomllib
+          with open("src-tauri/Cargo.lock", "rb") as lock:
+              packages = tomllib.load(lock)["package"]
+          versions = [p["version"] for p in packages if p["name"] == "curve25519-dalek"]
+          with open("rust-toolchain.toml", "rb") as config:
+              channel = tomllib.load(config)["toolchain"]["channel"]
+          command = ["cargo", "audit", "--file", "src-tauri/Cargo.lock", "--deny", "yanked"]
+          if versions == ["4.1.3"] and channel == "1.100.1":
+              print("Applying the stable Rust workaround for RUSTSEC-2026-0620", flush=True)
+              command.extend(["--ignore", "RUSTSEC-2026-0620"])
+          subprocess.run(command, check=True)
+          PY
